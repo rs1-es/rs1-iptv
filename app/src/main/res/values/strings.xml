@@ -87,6 +87,10 @@
     <string name="play_err_content">The address does not contain a video stream. It may be a link to a web page.</string>
     <string name="play_err_format">This device does not support the channel’s format.</string>
     <string name="play_err_generic">A playback error occurred.</string>
+    <string name="platform_title">This channel is on %s</string>
+    <string name="platform_text">It can’t be played here, but you can open it in its app or in the browser.</string>
+    <string name="open_app">Open app</string>
+    <string name="open_browser">Browser</string>
     <string name="audio_unsupported">This device can’t play this channel’s audio</string>
     <string name="channel_gone">That channel is no longer in the playlist</string>
     <string name="task_busy">Wait for the current task to finish</string>

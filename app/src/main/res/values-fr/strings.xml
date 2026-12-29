@@ -81,6 +81,10 @@
     <string name="play_err_content">L’adresse ne contient pas de flux vidéo. C’est peut-être un lien vers une page web.</string>
     <string name="play_err_format">Cet appareil ne prend pas en charge le format de la chaîne.</string>
     <string name="play_err_generic">Une erreur de lecture s’est produite.</string>
+    <string name="platform_title">Cette chaîne est sur %s</string>
+    <string name="platform_text">Elle ne peut pas être lue ici, mais vous pouvez l’ouvrir dans son application ou dans le navigateur.</string>
+    <string name="open_app">Ouvrir l’appli</string>
+    <string name="open_browser">Navigateur</string>
     <string name="audio_unsupported">Cet appareil ne peut pas lire l’audio de cette chaîne</string>
     <string name="channel_gone">Cette chaîne n’est plus dans la liste</string>
     <string name="task_busy">Attendez la fin de la tâche en cours</string>

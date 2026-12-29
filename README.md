@@ -65,6 +65,7 @@ Sources are in `app/src/main/java/es/rs1/iptv/`:
 | `Repo.kt` | Downloads, imports and backups in the background |
 | `MainActivity.kt`, `Adapters.kt` | Main screen |
 | `PlayerActivity.kt` | Player (Media3 ExoPlayer) |
+| `Links.kt` | Recognizes links to video platforms, which are opened outside the app |
 | `RotationWatcher.kt` | Full screen button and rotation |
 | `Suggestions.kt` | Public playlists suggested when adding one |
 | `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, language, backup and about |
@@ -85,7 +86,9 @@ The icon is in `logo/` (SVG and 512 px PNG).
 
 ## Limitations
 
-- It does not play channels with DRM or links to web pages such as YouTube.
+- It does not play channels with DRM.
+- Channels that are pages of YouTube, Twitch or another video platform are not played in the app: it
+  offers to open them in their own app or in the browser.
 - Video and audio are decoded by the device: if it does not support a format (for example HEVC or
   AC-3 on old devices), the app says so.
 - Some channels only work from certain countries, and links in public playlists often expire.

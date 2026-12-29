@@ -81,6 +81,10 @@
     <string name="play_err_content">La dirección no contiene una emisión de vídeo. Puede ser un enlace a una página web.</string>
     <string name="play_err_format">Este dispositivo no admite el formato del canal.</string>
     <string name="play_err_generic">Se ha producido un error de reproducción.</string>
+    <string name="platform_title">Este canal está en %s</string>
+    <string name="platform_text">Aquí no se puede reproducir, pero puedes abrirlo en su app o en el navegador.</string>
+    <string name="open_app">Abrir app</string>
+    <string name="open_browser">Navegador</string>
     <string name="audio_unsupported">Este dispositivo no puede reproducir el audio de este canal</string>
     <string name="channel_gone">Ese canal ya no está en la lista</string>
     <string name="task_busy">Espera a que termine la tarea en curso</string>

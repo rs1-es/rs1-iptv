@@ -1,12 +1,14 @@
 package es.rs1.iptv
 
 import android.app.ActivityManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -155,6 +157,8 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.panelClose.setOnClickListener { closePanel() }
         ui.url.setOnClickListener { showUrl() }
         ui.retry.setOnClickListener { play() }
+        ui.openApp.setOnClickListener { openOutside(browser = false) }
+        ui.openBrowser.setOnClickListener { openOutside(browser = true) }
         ui.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
@@ -412,6 +416,8 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.error.isVisible = false
         updateButtons()
         closePanel()
+        val platform = channel?.let { platformOf(it.url) }
+        if (platform != null) return showPlatform(platform)
         start(player)
         showControls(controls)
     }
@@ -546,22 +552,62 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     private fun showError(error: PlaybackException?) {
         val status = (error?.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-        ui.errorText.text = when {
+        val notVideo = status == null && error != null && error.errorCode in 3000..3999
+        val text = when {
             status == 403 || status == 451 -> getString(R.string.play_err_forbidden, status)
             status == 404 || status == 410 -> getString(R.string.play_err_gone, status)
             status != null -> getString(R.string.play_err_http, status)
             error == null || error.errorCode in 2000..2999 -> getString(R.string.play_err_network)
-            error.errorCode in 3000..3999 -> getString(R.string.play_err_content)
+            notVideo -> getString(R.string.play_err_content)
             error.errorCode in 4000..4999 -> getString(R.string.play_err_format)
             else -> getString(R.string.play_err_generic)
         }
+        ui.retry.isVisible = true
+        ui.openApp.isVisible = false
+        ui.openBrowser.isVisible = notVideo && channel?.let { mayBePage(it.url) } == true
+        showMessage(getString(R.string.play_error_title), text)
+        ui.retry.requestFocus()
+    }
+
+    /** The channel is a page of a video platform: instead of trying to play it, offers to open it outside. */
+    private fun showPlatform(name: String) {
+        handler.removeCallbacks(reconnect)
+        player?.run {
+            stop()
+            clearMediaItems()
+        }
+        ui.retry.isVisible = false
+        ui.openApp.isVisible = true
+        ui.openBrowser.isVisible = true
+        showMessage(getString(R.string.platform_title, name), getString(R.string.platform_text))
+        ui.openApp.requestFocus()
+    }
+
+    private fun showMessage(title: String, text: String) {
+        ui.errorTitle.text = title
+        ui.errorText.text = text
         closePanel()
         coverVideo()
         ui.buffering.isVisible = false
         ui.error.isVisible = true
         updateButtons()
         showControls(true)
-        ui.retry.requestFocus()
+    }
+
+    /** Opens the channel in the app Android has for that address (without one, the browser) or always in the browser. */
+    private fun openOutside(browser: Boolean) {
+        val url = channel?.url ?: return
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url).normalizeScheme()).addCategory(Intent.CATEGORY_BROWSABLE)
+        // Looking for who opens any web address leaves out the apps of each platform.
+        if (browser) {
+            intent.selector = Intent(Intent.ACTION_VIEW, Uri.fromParts("http", "", null))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** Works both for the current channel and for any other in the list. */
