@@ -26,6 +26,11 @@ well-known public ones, which are maintained by third parties.
 - English, Spanish and French interface.
 - No ads and no tracking. It only asks for network permissions.
 
+## Install
+
+Download the APK from the [latest release](https://github.com/rs1-es/rs1-iptv/releases/latest) and
+open it on your device. Android will ask you to allow installing apps from that source.
+
 ## Build
 
 You need JDK 17 or later and the Android SDK (platform 37.2 and build-tools 37.0.0).
@@ -41,8 +46,13 @@ connected over USB with debugging enabled:
 ./build.sh install
 ```
 
-The APK is signed with the debug key of your computer (`~/.android/debug.keystore`). That is fine
-for personal use; to distribute the app, sign it with a key of your own.
+The APK is signed with the debug key of your computer (`~/.android/debug.keystore`), which is fine
+for personal use. To sign it with a key of your own, create `signing/keystore.properties` (ignored
+by git) with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+
+Android only installs an update over an app signed with the same key, so to switch between your own
+build and the published one you have to uninstall the app first. Export a backup from its settings
+to keep your playlists and favorites.
 
 ## Project structure
 

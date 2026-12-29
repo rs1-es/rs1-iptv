@@ -13,9 +13,9 @@ Everything in the repository (code, comments, docs, commit messages) is in Engli
 ```
 
 - A full build takes several minutes on a small machine: run it in the background or with a long timeout. `gradle.properties` limits memory and workers on purpose.
-- The release build uses R8 and is signed with the local debug key. Updating an installed app requires the same key, so builds from another computer cannot be installed over it.
+- The release build uses R8 and is signed with the key in `signing/` (`rs1-iptv.jks` and `keystore.properties`, ignored by git). Never commit, print or regenerate them: without that key, installed apps cannot be updated. If the folder is missing, the build falls back to the debug key; such an APK must not be published.
 - Bump `versionCode` and `versionName` in `app/build.gradle.kts` for every APK that is handed out.
-- `dist/`, `build/`, `.gradle/`, `.kotlin/` and `local.properties` are not versioned. Never commit keystores.
+- `signing/`, `dist/`, `build/`, `.gradle/`, `.kotlin/` and `local.properties` are not versioned. Never commit keystores.
 
 ## Architecture
 
@@ -50,3 +50,4 @@ Test on an API 21 emulator and on a recent one (API 35), in portrait and landsca
 
 - Remote: `rs1-es/rs1-iptv` on GitHub, branch `main`.
 - Do not push, tag or publish releases unless asked.
+- A release is a `vX.Y.Z` tag plus a GitHub release with the APK, named `rs1-iptv-X.Y.Z.apk`. Check first with `apksigner verify --print-certs` that it is signed by `CN=RS1 IPTV`.

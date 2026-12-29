@@ -1,6 +1,12 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// Release key and passwords, in signing/ (not versioned).
+val signingFile = rootProject.file("signing/keystore.properties")
+val signingProperties = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
 android {
     namespace = "es.rs1.iptv"
@@ -13,8 +19,17 @@ android {
         applicationId = "es.rs1.iptv"
         minSdk = 21 // Android 5.0
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.5.1"
+        versionCode = 9
+        versionName = "1.5.2"
+    }
+
+    signingConfigs {
+        if (signingFile.exists()) create("release") {
+            storeFile = rootProject.file(signingProperties.getProperty("storeFile"))
+            storePassword = signingProperties.getProperty("storePassword")
+            keyAlias = signingProperties.getProperty("keyAlias")
+            keyPassword = signingProperties.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
@@ -22,9 +37,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signed with the debug key so that it can be installed right away.
-            // Publishing in a store requires a key of your own.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key, the debug one is used so that the APK can still be installed.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
