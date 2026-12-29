@@ -93,6 +93,11 @@ The icon is in `logo/` (SVG and 512 px PNG).
 - Backups store playlist addresses as they are, including any username and password. Do not share
   them.
 
+## Created with Claude
+
+This app was designed and developed with the help of artificial intelligence, specifically
+[Claude](https://www.anthropic.com/claude), by Anthropic.
+
 ## Support
 
 If you find the app useful, you can [make a donation](https://rs1.es/donate).
