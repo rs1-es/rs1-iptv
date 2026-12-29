@@ -1,0 +1,953 @@
+package es.rs1.iptv
+
+import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.addCallback
+import androidx.annotation.OptIn
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.getSystemService
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.SimpleItemAnimator
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import es.rs1.iptv.databinding.ActivityPlayerBinding
+import java.text.NumberFormat
+import java.util.Formatter
+import java.util.Locale
+
+@OptIn(UnstableApi::class)
+class PlayerActivity : AppCompatActivity(), Player.Listener {
+    private lateinit var ui: ActivityPlayerBinding
+    private var player: ExoPlayer? = null
+    private val http = DefaultHttpDataSource.Factory()
+        .setAllowCrossProtocolRedirects(true)
+        .setConnectTimeoutMs(12_000)
+        .setReadTimeoutMs(15_000)
+
+    private var channelId = 0L
+    private var channel: Channel? = null
+
+    /** Kept when leaving and coming back, like the position if it is not a live stream. */
+    private var trackParameters: TrackSelectionParameters? = null
+    private var resumeAt = C.TIME_UNSET
+    private var retries = 0
+    private var forceHls = false
+    private var warnedAudio = false
+    private var seeking = false
+
+    private lateinit var channels: ChannelAdapter
+    private var insets: WindowInsetsCompat? = null
+
+    /** Video on top, with the information and the list below. Otherwise the video fills the screen. */
+    private var portrait = false
+
+    /** Full screen without rotating, for tablets, where Android does not allow forcing the rotation. */
+    private var fullscreenUpright = false
+    private val rotation by lazy { RotationWatcher(this) }
+
+    private enum class Panel { QUALITY, AUDIO, SUBTITLES }
+    private var panel: Panel? = null
+    private var controlsBeforePanel = false
+
+    private val handler = Repo.main
+    private val hideControls = Runnable {
+        // When paused, at the end of a video or with an error message they stay visible.
+        if (panel == null && !ui.error.isVisible && isActive()) showControls(false)
+    }
+    private val reconnect = Runnable {
+        player?.run {
+            if (!isVod()) seekToDefaultPosition()
+            prepare()
+        }
+    }
+    private val tick = object : Runnable {
+        override fun run() {
+            updateProgress()
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        channelId = savedInstanceState?.getLong(EXTRA_ID) ?: intent.getLongExtra(EXTRA_ID, 0)
+        ui = ActivityPlayerBinding.inflate(layoutInflater)
+        setContentView(ui.root)
+        ui.root.keepScreenOn = true
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        ViewCompat.setOnApplyWindowInsetsListener(ui.root) { _, insets ->
+            this.insets = insets
+            applyInsets()
+            WindowInsetsCompat.CONSUMED
+        }
+
+        ui.subtitles.setUserDefaultStyle()
+        ui.subtitles.setUserDefaultTextSize()
+
+        ui.playerBox.setOnClickListener {
+            if (panel != null) closePanel() else showControls(!ui.controls.isVisible)
+        }
+        ui.playerBox.isFocusable = false // Android would make it focusable again when making it clickable
+        ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        ui.fullscreen.setOnClickListener { toggleFullscreen() }
+        channels = ChannelAdapter(Repo.db, Repo.logos, { if (it.id != channelId) open(it.id) }, ::toggleFavorite)
+        ui.channels.layoutManager = LinearLayoutManager(this)
+        ui.channels.setHasFixedSize(true)
+        (ui.channels.itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
+        ui.channels.adapter = channels
+        // Its height changes when rotating or when the bars appear, and the current channel could end up hidden.
+        ui.channels.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) view.post { revealCurrent() }
+        }
+        ui.fav.setOnClickListener { channel?.let(::toggleFavorite) }
+        ui.play.setOnClickListener { togglePlay() }
+        ui.previous.setOnClickListener { zap(-1) }
+        ui.next.setOnClickListener { zap(1) }
+        ui.quality.setOnClickListener { openPanel(Panel.QUALITY) }
+        ui.audio.setOnClickListener { openPanel(Panel.AUDIO) }
+        ui.subs.setOnClickListener { openPanel(Panel.SUBTITLES) }
+        ui.aspect.setOnClickListener { nextAspect() }
+        ui.panelClose.setOnClickListener { closePanel() }
+        ui.url.setOnClickListener { showUrl() }
+        ui.retry.setOnClickListener { play() }
+        ui.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val target = seekTarget()
+                ui.position.text = time(target)
+                // With a keyboard or remote there is no "release": seek right away.
+                if (!seeking) player?.seekTo(target)
+                keepControls()
+            }
+
+            override fun onStartTrackingTouch(bar: SeekBar) {
+                seeking = true
+            }
+
+            override fun onStopTrackingTouch(bar: SeekBar) {
+                seeking = false
+                player?.seekTo(seekTarget())
+            }
+        })
+        onBackPressedDispatcher.addCallback(this) {
+            when {
+                panel != null -> closePanel()
+                fullscreenUpright || rotation.isForcedLandscape -> toggleFullscreen()
+                else -> finish()
+            }
+        }
+        applyLayout()
+        setAspect(getPreferences(MODE_PRIVATE).getInt("aspect", 0))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        open(intent.getLongExtra(EXTRA_ID, 0))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(EXTRA_ID, channelId)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        createPlayer()
+        if (channel == null) open(channelId) else play()
+        handler.post(tick)
+        rotation.start()
+    }
+
+    override fun onStop() {
+        rotation.stop()
+        handler.removeCallbacks(tick)
+        handler.removeCallbacks(reconnect)
+        handler.removeCallbacks(hideControls)
+        player?.let {
+            trackParameters = it.trackSelectionParameters
+            resumeAt = if (isVod()) it.currentPosition else C.TIME_UNSET
+            it.release()
+        }
+        player = null
+        super.onStop()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applySystemBars()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) fullscreenUpright = false
+        applyLayout()
+    }
+
+    // --- Portrait and full screen layout ---
+
+    private fun applyLayout() {
+        val config = resources.configuration
+        val density = resources.displayMetrics.density
+        portrait = config.orientation == Configuration.ORIENTATION_PORTRAIT && !fullscreenUpright
+
+        ui.titleBox.moveTo(if (portrait) ui.infoTitleSlot else ui.titleSlot)
+        ui.options.moveTo(if (portrait) ui.infoOptionsSlot else ui.optionsSlot)
+        ui.optionsRow.gravity = if (portrait) Gravity.START else Gravity.END
+        // In portrait the progress bar takes the space left by the buttons.
+        ui.seekRow.moveTo(if (portrait) ui.optionsSlot else ui.seekSlot)
+        ui.panel.moveTo(
+            if (portrait) ui.lower else ui.playerBox,
+            FrameLayout.LayoutParams(
+                if (portrait) MATCH_PARENT else (320 * density).toInt(), MATCH_PARENT, Gravity.END
+            )
+        )
+        ui.panel.setBackgroundResource(if (portrait) R.color.surface else R.drawable.bg_panel)
+
+        ui.lower.isVisible = portrait
+        ui.playerBox.updateLayoutParams {
+            height = if (portrait) {
+                minOf(config.screenWidthDp * 9 / 16, config.screenHeightDp / 2).times(density).toInt()
+            } else MATCH_PARENT
+        }
+        // In the small frame the message has no card and leaves the corner buttons free.
+        val (sidePadding, edgePadding) = if (portrait) 40 to 4 else 24 to 24
+        ui.error.setBackgroundResource(if (portrait) 0 else R.drawable.bg_card)
+        ui.error.setPadding(
+            (sidePadding * density).toInt(), (edgePadding * density).toInt(),
+            (sidePadding * density).toInt(), (edgePadding * density).toInt()
+        )
+        ui.errorTitle.textSize = if (portrait) 16f else 18f
+
+        ui.fullscreen.setImageResource(if (portrait) R.drawable.ic_fullscreen else R.drawable.ic_fullscreen_exit)
+        ui.fullscreen.contentDescription =
+            getString(if (portrait) R.string.fullscreen else R.string.fullscreen_exit)
+        // A TV cannot be rotated, and on a tablet in landscape there is nothing to exit from.
+        ui.fullscreen.isVisible = portrait || fullscreenUpright ||
+            (!isTablet() && packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN))
+
+        applySystemBars()
+        applyInsets()
+        updateProgress()
+    }
+
+    private fun View.moveTo(slot: ViewGroup, params: ViewGroup.LayoutParams = layoutParams) {
+        if (parent !== slot) {
+            (parent as ViewGroup).removeView(this)
+            slot.addView(this, params)
+        } else {
+            layoutParams = params
+        }
+    }
+
+    private fun applyInsets() {
+        val insets = insets ?: return
+        val edge = (16 * resources.displayMetrics.density).toInt()
+        if (portrait) {
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            ui.root.setPadding(bars.left, bars.top, bars.right, 0)
+            ui.topBar.updatePadding(left = edge / 4, top = 0, right = edge / 4)
+            ui.bottomBar.updatePadding(left = edge * 3 / 4, right = edge / 4, bottom = 0)
+            ui.lower.updatePadding(bottom = bars.bottom)
+            ui.panel.updatePadding(right = edge / 2)
+        } else {
+            // The bars are ignored because they are hidden: only the cutouts matter.
+            val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            ui.root.setPadding(0, 0, 0, 0)
+            ui.topBar.updatePadding(left = edge + cut.left, top = edge / 2 + cut.top, right = edge + cut.right)
+            ui.bottomBar.updatePadding(left = edge + cut.left, right = edge / 2 + cut.right, bottom = edge + cut.bottom)
+            ui.panel.updatePadding(right = edge / 2 + cut.right)
+        }
+    }
+
+    private fun isTablet() = resources.configuration.smallestScreenWidthDp >= 600
+
+    private fun toggleFullscreen() {
+        if (isTablet() || fullscreenUpright) {
+            fullscreenUpright = portrait
+            applyLayout()
+        } else {
+            rotation.force(landscape = portrait)
+        }
+        keepControls()
+    }
+
+    /** Scrolls the list to the current channel if it is not visible. */
+    private fun revealCurrent() {
+        val index = channels.ids.indexOf(channelId)
+        val list = ui.channels.layoutManager as LinearLayoutManager
+        val first = list.findFirstCompletelyVisibleItemPosition()
+        if (index >= 0 && (first < 0 || index !in first..list.findLastCompletelyVisibleItemPosition())) {
+            list.scrollToPositionWithOffset(index, 0)
+        }
+    }
+
+    private fun applySystemBars() {
+        WindowInsetsControllerCompat(window, ui.root).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+            if (portrait) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    // --- Playback ---
+
+    private fun createPlayer() {
+        Tls.install(this)
+        // Bounded buffer: on devices with little memory the default value can exhaust it.
+        val memory = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15_000, 40_000, 1_500, 3_000)
+            .setTargetBufferBytes((memory / 4).coerceIn(12, 48) * 1024 * 1024)
+            .build()
+        val sources = DefaultMediaSourceFactory(this)
+            .setDataSourceFactory(DefaultDataSource.Factory(this, http))
+        val created = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+            .setMediaSourceFactory(sources)
+            .setLoadControl(loadControl)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(),
+                true
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .build()
+        trackParameters?.let { created.trackSelectionParameters = it }
+        created.addListener(this)
+        created.setVideoSurfaceView(ui.surface)
+        player = created
+    }
+
+    private fun open(id: Long) {
+        channelId = id
+        Repo.load({ db ->
+            val playlist = db.playlistOf(id)
+            val loaded = db.channel(id)
+            // Without a source list (for example, if Android killed the app) its category is used.
+            if (loaded != null && id !in Repo.queue) {
+                Repo.queue = db.channelIds(Filter(playlist?.id, loaded.group))
+            }
+            loaded to playlist
+        }) { (loaded, playlist) ->
+            if (channelId != id || isDestroyed) return@load
+            if (loaded == null) {
+                Toast.makeText(this, R.string.channel_gone, Toast.LENGTH_SHORT).show()
+                finish()
+                return@load
+            }
+            channel = loaded
+            coverVideo()
+            resumeAt = C.TIME_UNSET
+            forceHls = false
+            warnedAudio = false
+            // The quality and the tracks chosen by hand belong to each channel.
+            player?.run {
+                trackSelectionParameters =
+                    trackSelectionParameters.buildUpon().clearOverrides().preferHeight(Settings.quality).build()
+            }
+            ui.name.text = loaded.name
+            ui.group.text = listOf(loaded.group, playlist?.name.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+            ui.url.text = loaded.url
+            showQueue()
+            showFavorite(ui.fav, loaded.fav, R.color.text)
+            play()
+        }
+    }
+
+    /** Starts the current channel from scratch. */
+    private fun play() {
+        val player = player ?: return
+        // The controls only appear on tap: leave them as they were, except those brought up by an error.
+        val controls = ui.controls.isVisible && !ui.error.isVisible
+        retries = 0
+        ui.error.isVisible = false
+        updateButtons()
+        closePanel()
+        start(player)
+        showControls(controls)
+    }
+
+    private fun start(player: ExoPlayer) {
+        val channel = channel ?: return
+        handler.removeCallbacks(reconnect)
+        http.setUserAgent(channel.userAgent.ifEmpty { Repo.USER_AGENT })
+        http.setDefaultRequestProperties(
+            if (channel.referer.isEmpty()) emptyMap() else mapOf("Referer" to channel.referer)
+        )
+        val item = MediaItem.Builder().setUri(channel.url)
+        if (forceHls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        player.setMediaItem(item.build(), resumeAt)
+        player.prepare()
+        player.play()
+    }
+
+    private fun zap(step: Int) {
+        val queue = Repo.queue
+        val index = queue.indexOf(channelId)
+        if (index < 0 || queue.size < 2) return
+        player?.stop()
+        open(queue[(index + step + queue.size) % queue.size])
+    }
+
+    private fun togglePlay() {
+        val player = player ?: return
+        when {
+            player.playbackState == Player.STATE_IDLE -> play()
+            player.playbackState == Player.STATE_ENDED -> {
+                player.seekToDefaultPosition()
+                player.play()
+            }
+            player.isPlaying -> player.pause()
+            else -> {
+                // Resuming a live stream goes back to the present.
+                if (!player.playWhenReady && !isVod()) {
+                    player.seekToDefaultPosition()
+                    if (!player.isCurrentMediaItemLive) player.prepareAgain()
+                }
+                player.play()
+            }
+        }
+        keepControls()
+    }
+
+    /** A live stream over continuous http cannot be rewound: it has to reconnect. */
+    private fun ExoPlayer.prepareAgain() {
+        stop()
+        prepare()
+    }
+
+    /** Video with a beginning and an end, not a live stream. */
+    private fun isVod(): Boolean = player?.run {
+        !isCurrentMediaItemLive && isCurrentMediaItemSeekable && duration != C.TIME_UNSET
+    } == true
+
+    override fun onPlaybackStateChanged(state: Int) {
+        ui.buffering.isVisible = state == Player.STATE_BUFFERING
+        when (state) {
+            Player.STATE_READY -> {
+                retries = 0
+                ui.error.isVisible = false
+            }
+            // The server has cut a live stream: reconnect.
+            Player.STATE_ENDED -> if (isVod()) showControls(true) else retryOr { showError(null) }
+            else -> Unit
+        }
+        updateProgress()
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        ui.play.setImageResource(if (playWhenReady) R.drawable.ic_pause else R.drawable.ic_play)
+        keepControls()
+    }
+
+    override fun onVideoSizeChanged(size: VideoSize) {
+        if (size.height > 0) {
+            ui.videoFrame.setAspectRatio(size.width * size.pixelWidthHeightRatio / size.height)
+        }
+        updateButtons()
+    }
+
+    override fun onRenderedFirstFrame() {
+        ui.shutter.isVisible = false
+    }
+
+    private fun coverVideo() {
+        ui.shutter.isVisible = true
+        ui.subtitles.setCues(emptyList())
+    }
+
+    override fun onCues(cueGroup: CueGroup) {
+        ui.subtitles.setCues(cueGroup.cues)
+    }
+
+    override fun onTracksChanged(tracks: Tracks) {
+        updateButtons()
+        panel?.let { fillPanel(it) }
+        if (!warnedAudio && tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
+            warnedAudio = true
+            Toast.makeText(this, R.string.audio_unsupported, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        val player = player ?: return
+        val status = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        when {
+            error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW -> {
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
+            // Many IPTV addresses are HLS even if they do not end in .m3u8.
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && !forceHls -> {
+                forceHls = true
+                start(player)
+            }
+            error.errorCode in 2000..2999 && (status == null || status >= 500) -> retryOr { showError(error) }
+            else -> showError(error)
+        }
+    }
+
+    private fun retryOr(giveUp: () -> Unit) {
+        if (retries >= MAX_RETRIES) return giveUp()
+        retries++
+        ui.buffering.isVisible = true
+        handler.removeCallbacks(reconnect)
+        handler.postDelayed(reconnect, retries * 1_500L)
+    }
+
+    private fun showError(error: PlaybackException?) {
+        val status = (error?.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        ui.errorText.text = when {
+            status == 403 || status == 451 -> getString(R.string.play_err_forbidden, status)
+            status == 404 || status == 410 -> getString(R.string.play_err_gone, status)
+            status != null -> getString(R.string.play_err_http, status)
+            error == null || error.errorCode in 2000..2999 -> getString(R.string.play_err_network)
+            error.errorCode in 3000..3999 -> getString(R.string.play_err_content)
+            error.errorCode in 4000..4999 -> getString(R.string.play_err_format)
+            else -> getString(R.string.play_err_generic)
+        }
+        closePanel()
+        coverVideo()
+        ui.buffering.isVisible = false
+        ui.error.isVisible = true
+        updateButtons()
+        showControls(true)
+        ui.retry.requestFocus()
+    }
+
+    /** Works both for the current channel and for any other in the list. */
+    private fun toggleFavorite(target: Channel) {
+        val changed = target.copy(fav = !target.fav)
+        if (changed.id == channelId) {
+            channel = changed
+            showFavorite(ui.fav, changed.fav, R.color.text)
+        }
+        channels.update(changed)
+        Repo.setFavorite(changed.id, changed.fav) { channels.update(changed) }
+        keepControls()
+    }
+
+    private fun showQueue() {
+        if (channels.ids !== Repo.queue) channels.submit(Repo.queue)
+        channels.currentId = channelId
+        val format = NumberFormat.getInstance(textLocale())
+        ui.place.text = getString(
+            R.string.place,
+            format.format(channels.ids.indexOf(channelId) + 1), format.format(channels.ids.size)
+        )
+        ui.channels.post { revealCurrent() }
+    }
+
+    private fun showUrl() {
+        val url = channel?.url ?: return
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.channel_url)
+            .setMessage(url)
+            .setNegativeButton(R.string.close, null)
+            .setPositiveButton(R.string.copy) { _, _ ->
+                getSystemService<ClipboardManager>()?.setPrimaryClip(ClipData.newPlainText(getString(R.string.channel_url), url))
+                // Since Android 13 the system already reports it.
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+            }
+            .show()
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextIsSelectable(true)
+    }
+
+    /** Stream details: resolution, frames per second, codecs and bitrate. */
+    private fun updateTech() {
+        val video = player?.videoFormat
+        val audio = player?.audioFormat
+        val parts = ArrayList<String>()
+        if (video != null) {
+            if (video.width > 0 && video.height > 0) parts += "${video.width}×${video.height}"
+            if (video.frameRate > 0) parts += "${Math.round(video.frameRate)} fps"
+            codecName(video.sampleMimeType)?.let { parts += it }
+            if (video.bitrate > 0) parts += String.format(textLocale(), "%.1f Mbps", video.bitrate / 1_000_000f)
+        }
+        if (audio != null) {
+            val layout = when (audio.channelCount) {
+                1 -> "mono"
+                2 -> getString(R.string.stereo)
+                6 -> "5.1"
+                8 -> "7.1"
+                else -> null
+            }
+            listOfNotNull(codecName(audio.sampleMimeType), layout).joinToString(" ")
+                .takeIf { it.isNotEmpty() }?.let { parts += it }
+        }
+        val text = parts.joinToString(" · ")
+        if (ui.tech.text.toString() != text) ui.tech.text = text
+    }
+
+    private fun codecName(mime: String?): String? = when (mime) {
+        null -> null
+        MimeTypes.VIDEO_H264 -> "H.264"
+        MimeTypes.VIDEO_H265 -> "HEVC"
+        MimeTypes.VIDEO_MPEG2 -> "MPEG-2"
+        MimeTypes.AUDIO_AAC -> "AAC"
+        MimeTypes.AUDIO_AC3 -> "AC-3"
+        MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC-3"
+        MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_MPEG_L2 -> "MP2"
+        else -> mime.substringAfter('/').substringAfterLast('.').uppercase(Locale.ROOT)
+    }
+
+    // --- Controls ---
+
+    /** Whether it is playing or loading, that is, neither paused nor finished. */
+    private fun isActive() = player?.run { playWhenReady && playbackState != Player.STATE_ENDED } == true
+
+    private fun showControls(show: Boolean) {
+        applySystemBars() // the keyboard or other windows may have brought them back
+        ui.controls.isVisible = show
+        ui.center.isVisible = !ui.error.isVisible
+        if (show) {
+            if (!ui.root.isInTouchMode && ui.controls.findFocus() == null) ui.play.requestFocus()
+            keepControls()
+        } else {
+            handler.removeCallbacks(hideControls)
+        }
+    }
+
+    /** Restarts the countdown to hide the controls. */
+    private fun keepControls() {
+        handler.removeCallbacks(hideControls)
+        handler.postDelayed(hideControls, CONTROLS_MS)
+    }
+
+    private fun updateProgress() {
+        if (portrait) updateTech()
+        val player = player ?: return
+        val vod = isVod()
+        ui.seekRow.isVisible = vod
+        ui.live.isVisible = !vod && player.playbackState == Player.STATE_READY
+        if (!vod || seeking || !ui.controls.isVisible) return
+        ui.position.text = time(player.currentPosition)
+        ui.duration.text = time(player.duration)
+        ui.seek.progress = (player.currentPosition * SEEK_STEPS / player.duration.coerceAtLeast(1)).toInt()
+        ui.seek.secondaryProgress = player.bufferedPercentage * SEEK_STEPS / 100
+    }
+
+    private fun seekTarget(): Long = (player?.duration ?: 0) * ui.seek.progress / SEEK_STEPS
+
+    private fun time(ms: Long): String = Util.getStringForTime(StringBuilder(), Formatter(Locale.getDefault()), ms)
+
+    private fun nextAspect() {
+        val next = ((ui.aspect.tag as? Int ?: 0) + 1) % 3
+        setAspect(next)
+        getPreferences(MODE_PRIVATE).edit().putInt("aspect", next).apply()
+        keepControls()
+    }
+
+    private fun setAspect(mode: Int) {
+        ui.aspect.tag = mode
+        val (resize, label) = when (mode) {
+            1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM to R.string.aspect_zoom
+            2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL to R.string.aspect_fill
+            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT to R.string.aspect_fit
+        }
+        ui.videoFrame.resizeMode = resize
+        ui.aspect.setText(label)
+        ui.aspect.contentDescription = getString(R.string.aspect) + ": " + getString(label)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                    zap(1)
+                    return true
+                }
+                KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                    zap(-1)
+                    return true
+                }
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> {
+                    togglePlay()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                    if (!portrait && !ui.controls.isVisible && panel == null) {
+                        showControls(true)
+                        ui.play.requestFocus()
+                        return true
+                    }
+                    keepControls()
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // --- Quality, audio and subtitles ---
+
+    /** A specific track within the groups offered by the channel. */
+    private class Track(val group: Tracks.Group, val index: Int) {
+        val format: Format get() = group.getTrackFormat(index)
+        val supported get() = group.isTrackSupported(index)
+
+        /** The device knows the format, even if it does not guarantee this resolution or profile. */
+        val playable get() = group.isTrackSupported(index, true)
+        val selected get() = group.isTrackSelected(index)
+    }
+
+    private fun tracks(type: Int): List<Track> =
+        player?.currentTracks?.groups.orEmpty()
+            .filter { it.type == type }
+            .flatMap { group -> (0 until group.length).map { Track(group, it) } }
+
+    private fun override(type: Int): TrackSelectionOverride? =
+        player?.trackSelectionParameters?.overrides?.values?.find { it.type == type }
+
+    /**
+     * Sets the default resolution. If the channel does not have it, the player uses the next lower
+     * one and, failing that, the lowest. With zero it adapts to the connection again.
+     */
+    private fun TrackSelectionParameters.Builder.preferHeight(height: Int) =
+        if (height == 0) clearVideoSizeConstraints().setMinVideoSize(0, 0)
+        else setMaxVideoSize(Int.MAX_VALUE, height).setMinVideoSize(0, height)
+
+    /** The quality follows the connection: neither chosen in this channel nor set by default. */
+    private fun isAdaptive() =
+        override(C.TRACK_TYPE_VIDEO) == null && player?.trackSelectionParameters?.minVideoHeight == 0
+
+    /** Chosen by hand, or the one matching the default resolution. */
+    private fun isChosen(track: Track): Boolean = when {
+        isAdaptive() -> false
+        override(C.TRACK_TYPE_VIDEO) != null -> isOverridden(track)
+        else -> track.selected && player?.videoFormat.let {
+            it == null || it.height == track.format.height && it.bitrate == track.format.bitrate
+        }
+    }
+
+    private fun isOverridden(track: Track): Boolean =
+        override(track.group.type)?.let {
+            it.mediaTrackGroup == track.group.mediaTrackGroup && track.index in it.trackIndices
+        } == true
+
+    private fun updateButtons() {
+        val height = player?.videoFormat?.height?.takeIf { it > 0 } ?: player?.videoSize?.height ?: 0
+        ui.quality.text = when {
+            height <= 0 -> getString(R.string.quality)
+            isAdaptive() && tracks(C.TRACK_TYPE_VIDEO).size > 1 ->
+                getString(R.string.quality_auto_now, "${height}p")
+            else -> "${height}p"
+        }
+        // Buttons with nothing to offer in this channel are dimmed.
+        val ready = ui.error.isVisible.not()
+        ui.quality.isEnabled = ready
+        ui.audio.isEnabled = ready
+        ui.subs.isEnabled = ready
+        ui.quality.alpha = if (tracks(C.TRACK_TYPE_VIDEO).size > 1) 1f else DIMMED
+        ui.audio.alpha = if (tracks(C.TRACK_TYPE_AUDIO).size > 1) 1f else DIMMED
+        ui.subs.alpha = if (tracks(C.TRACK_TYPE_TEXT).isNotEmpty()) 1f else DIMMED
+    }
+
+    private fun openPanel(which: Panel) {
+        panel = which
+        controlsBeforePanel = ui.controls.isVisible
+        fillPanel(which)
+        ui.panel.isVisible = true
+        showControls(false)
+        if (!ui.root.isInTouchMode) (ui.panelItems.getChildAt(0) ?: ui.panelClose).requestFocus()
+    }
+
+    /** Closing it does not bring up the controls, unless they were already visible with the video stopped. */
+    private fun closePanel() {
+        val closed = panel ?: return
+        panel = null
+        ui.panel.isVisible = false
+        showControls(controlsBeforePanel && !isActive())
+        // With a remote or keyboard, in portrait the focus returns to the button that opened it.
+        if (portrait && !ui.root.isInTouchMode) when (closed) {
+            Panel.QUALITY -> ui.quality
+            Panel.AUDIO -> ui.audio
+            Panel.SUBTITLES -> ui.subs
+        }.requestFocus()
+    }
+
+    private fun fillPanel(which: Panel) {
+        ui.panelItems.removeAllViews()
+        when (which) {
+            Panel.QUALITY -> fillQuality()
+            Panel.AUDIO -> fillAudio()
+            Panel.SUBTITLES -> fillSubtitles()
+        }
+    }
+
+    private fun fillQuality() {
+        ui.panelTitle.setText(R.string.quality)
+        val tracks = tracks(C.TRACK_TYPE_VIDEO)
+        if (tracks.size < 2) return addNote(R.string.none_quality)
+        addOption(getString(R.string.quality_auto), isAdaptive()) {
+            select { it.clearOverridesOfType(C.TRACK_TYPE_VIDEO).preferHeight(0) }
+        }
+        tracks.sortedWith(compareByDescending<Track> { it.format.height }.thenByDescending { it.format.bitrate })
+            .mapIndexed { i, track -> track to qualityLabel(track.format, i + 1) }
+            // Some channels repeat the same quality for each audio track.
+            .groupBy({ it.second }, { it.first })
+            .forEach { (label, same) ->
+                val track = same.find { isChosen(it) } ?: same.find { it.supported } ?: same.first()
+                addTrack(track, label, isChosen(track))
+            }
+    }
+
+    private fun qualityLabel(format: Format, number: Int): String {
+        val parts = ArrayList<String>()
+        if (format.height > 0) parts += "${format.height}p"
+        if (format.frameRate > 30.5f) parts += "${Math.round(format.frameRate)} fps"
+        if (format.bitrate > 0) parts += String.format(textLocale(), "%.1f Mbps", format.bitrate / 1_000_000f)
+        return if (parts.isEmpty()) getString(R.string.quality_n, number) else parts.joinToString(" · ")
+    }
+
+    private fun fillAudio() {
+        ui.panelTitle.setText(R.string.audio)
+        val tracks = tracks(C.TRACK_TYPE_AUDIO)
+        if (tracks.isEmpty()) return addNote(R.string.none_audio)
+        tracks.forEachIndexed { i, track ->
+            val format = track.format
+            val channels = when (format.channelCount) {
+                6 -> "5.1"
+                8 -> "7.1"
+                else -> null
+            }
+            val name = trackName(format) ?: getString(R.string.audio_n, i + 1)
+            addTrack(track, listOfNotNull(name, channels).joinToString(" · "), track.selected)
+        }
+    }
+
+    private fun fillSubtitles() {
+        ui.panelTitle.setText(R.string.subtitles)
+        val tracks = tracks(C.TRACK_TYPE_TEXT)
+        if (tracks.isEmpty()) return addNote(R.string.none_subtitles)
+        addOption(getString(R.string.subtitles_off), tracks.none { it.selected }) {
+            select {
+                it.clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            }
+        }
+        tracks.forEachIndexed { i, track ->
+            val format = track.format
+            val closed = format.sampleMimeType == MimeTypes.APPLICATION_CEA608 ||
+                format.sampleMimeType == MimeTypes.APPLICATION_CEA708
+            val name = trackName(format)
+                ?: if (closed) getString(R.string.subtitles_cc) else getString(R.string.subtitles_n, i + 1)
+            addTrack(track, name, track.selected)
+        }
+    }
+
+    /** Name of the track: the one given by the channel or, if missing, its language. */
+    private fun trackName(format: Format): String? {
+        val language = format.language?.takeIf { it != C.LANGUAGE_UNDETERMINED && it.isNotEmpty() }?.let {
+            val locale = Locale.forLanguageTag(it)
+            // Private codes (qaa, qad…) have no name and mean nothing to the user.
+            locale.getDisplayName(textLocale()).takeIf { name -> name.isNotEmpty() && !name.equals(it, ignoreCase = true) }
+                ?.replaceFirstChar { c -> c.titlecase() }
+        }
+        val label = format.label?.takeIf { it.isNotBlank() }
+        return when {
+            label == null -> language
+            language == null || label.contains(language, ignoreCase = true) -> label
+            else -> "$language · $label"
+        }
+    }
+
+    private fun addTrack(track: Track, label: String, checked: Boolean) {
+        val text = when {
+            track.supported -> label
+            track.playable -> getString(R.string.maybe_unsupported, label)
+            else -> getString(R.string.unsupported, label)
+        }
+        val row = addOption(text, checked) {
+            select {
+                it.setTrackTypeDisabled(track.group.type, false)
+                    .setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, track.index))
+            }
+        }
+        if (!track.playable) {
+            row.isEnabled = false
+            row.alpha = DIMMED
+        }
+    }
+
+    private fun addOption(label: String, checked: Boolean, onClick: () -> Unit): TextView {
+        val row = LayoutInflater.from(this).inflate(R.layout.item_option, ui.panelItems, false) as TextView
+        row.text = label
+        row.isSelected = checked
+        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (checked) R.drawable.ic_check else 0, 0)
+        row.setOnClickListener { onClick() }
+        ui.panelItems.addView(row)
+        return row
+    }
+
+    private fun addNote(text: Int) {
+        val row = LayoutInflater.from(this).inflate(R.layout.item_option, ui.panelItems, false) as TextView
+        row.setText(text)
+        row.isFocusable = false
+        ui.panelItems.addView(row)
+    }
+
+    private fun select(change: (TrackSelectionParameters.Builder) -> TrackSelectionParameters.Builder) {
+        val player = player ?: return
+        player.trackSelectionParameters = change(player.trackSelectionParameters.buildUpon()).build()
+        updateButtons()
+        closePanel()
+    }
+
+    companion object {
+        const val EXTRA_ID = "channel"
+        private const val MAX_RETRIES = 4
+        private const val CONTROLS_MS = 4_000L
+        private const val SEEK_STEPS = 1000
+        private const val DIMMED = 0.5f
+    }
+}

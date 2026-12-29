@@ -1,0 +1,16 @@
+<resources>
+    <color name="bg">#0F1117</color>
+    <color name="surface">#191C25</color>
+    <color name="surface_high">#252936</color>
+    <color name="outline">#363B4A</color>
+    <color name="text">#F2F3F7</color>
+    <color name="text_dim">#9BA1B3</color>
+    <!-- RS1 blue: fills with white text on top. -->
+    <color name="accent">#0055D4</color>
+    <color name="accent_pressed">#2F6FE8</color>
+    <color name="on_accent">#FFFFFF</color>
+    <!-- The same blue, lighter: icons, borders and text, which would be unreadable on the dark background. -->
+    <color name="accent_light">#6BA0FF</color>
+    <color name="error">#FF8A8A</color>
+    <color name="transparent">#00000000</color>
+</resources>

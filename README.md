@@ -1,0 +1,92 @@
+# RS1 IPTV
+
+A lightweight Android app to watch IPTV channels from M3U playlists. It works from Android 5.0
+(API 21), so it also suits old devices, and the APK takes about 2.2 MB.
+
+The app does not include any channels: you add your own playlists. It also suggests a couple of
+well-known public ones, which are maintained by third parties.
+
+<p>
+<img src="docs/screenshots/channels.png" alt="Channel list with search and categories" width="240">
+<img src="docs/screenshots/player.png" alt="Player in portrait, with the channel list below the video" width="240">
+<img src="docs/screenshots/settings.png" alt="Settings" width="240">
+</p>
+
+## Features
+
+- Import M3U playlists from a web address or a file (`.m3u8` and gzip-compressed ones too).
+- Search channels by name, ignoring case and accents, and filter them by category or playlist.
+- Favorites, which survive playlist updates and can be sorted by hand.
+- Playback of HLS, DASH, RTSP and MPEG-TS, with a choice of quality, audio track and subtitles
+  when the channel offers them, and a default resolution.
+- In portrait, the video stays on top with the channel details and the list below; in landscape,
+  it fills the screen.
+- Automatic reconnection when a live stream drops.
+- Backup of playlists, favorites and settings to a file.
+- English, Spanish and French interface.
+- No ads and no tracking. It only asks for network permissions.
+
+## Build
+
+You need JDK 17 or later and the Android SDK (platform 37.2 and build-tools 37.0.0).
+
+```bash
+./build.sh
+```
+
+It runs the tests and leaves the APK in `dist/rs1-iptv.apk`. To also install it on a phone
+connected over USB with debugging enabled:
+
+```bash
+./build.sh install
+```
+
+The APK is signed with the debug key of your computer (`~/.android/debug.keystore`). That is fine
+for personal use; to distribute the app, sign it with a key of your own.
+
+## Project structure
+
+Sources are in `app/src/main/java/es/rs1/iptv/`:
+
+| File | Description |
+| --- | --- |
+| `M3uParser.kt` | M3U playlist reader |
+| `Db.kt` | SQLite database: playlists, channels, search and favorites |
+| `Repo.kt` | Downloads, imports and backups in the background |
+| `MainActivity.kt`, `Adapters.kt` | Main screen |
+| `PlayerActivity.kt` | Player (Media3 ExoPlayer) |
+| `RotationWatcher.kt` | Full screen button and rotation |
+| `Suggestions.kt` | Public playlists suggested when adding one |
+| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, language, backup and about |
+| `Backup.kt` | Backup format (compressed JSON) |
+| `LogoLoader.kt` | Loading and caching of channel logos |
+| `Tls.kt` | Current root certificates for old Android versions |
+
+The icon is in `logo/` (SVG and 512 px PNG).
+
+## Add a language
+
+1. Copy `res/values/strings.xml` to `res/values-xx/strings.xml` and translate it, including
+   `locale`, which holds the language code. Leave out the texts marked `translatable="false"`.
+2. Add the code to `Settings.LANGUAGES`, `res/xml/locales_config.xml` and `localeFilters` in
+   `app/build.gradle.kts`.
+
+`TranslationsTest` checks that no text is missing.
+
+## Limitations
+
+- It does not play channels with DRM or links to web pages such as YouTube.
+- Video and audio are decoded by the device: if it does not support a format (for example HEVC or
+  AC-3 on old devices), the app says so.
+- Some channels only work from certain countries, and links in public playlists often expire.
+- Playlists imported from a file do not update themselves: they have to be imported again.
+- Backups store playlist addresses as they are, including any username and password. Do not share
+  them.
+
+## Support
+
+If you find the app useful, you can [make a donation](https://rs1.es/donate).
+
+## License
+
+[MIT](LICENSE). The RS1 name and logo identify the original project.

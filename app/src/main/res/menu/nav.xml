@@ -1,0 +1,6 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_channels" android:icon="@drawable/ic_tv" android:title="@string/tab_channels" />
+    <item android:id="@+id/tab_favorites" android:icon="@drawable/ic_heart" android:title="@string/tab_favorites" />
+    <item android:id="@+id/tab_playlists" android:icon="@drawable/ic_list" android:title="@string/tab_playlists" />
+    <item android:id="@+id/tab_settings" android:icon="@drawable/ic_settings" android:title="@string/tab_settings" />
+</menu>
