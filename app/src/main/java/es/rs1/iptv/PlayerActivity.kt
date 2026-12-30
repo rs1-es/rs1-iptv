@@ -19,7 +19,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.accessibility.CaptioningManager
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -439,19 +438,17 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        // Subtitles are only shown when chosen, or in all channels with the setting (showSubtitles).
+        // The player would turn on by itself those that the channel marks as default and, if captions
+        // are enabled in Android, those in their language: some channels would have them and others not.
         created.trackSelectionParameters = trackParameters ?: created.trackSelectionParameters.buildUpon()
-            .setIgnoredTextSelectionFlags(if (captionsWanted()) 0 else C.SELECTION_FLAG_DEFAULT)
+            .setIgnoredTextSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .setPreferredTextLanguages()
             .build()
         created.addListener(this)
         created.setVideoSurfaceView(ui.surface)
         player = created
     }
-
-    /**
-     * Many channels mark their subtitles as shown by default, and the player would turn them on by
-     * itself. That is left to the user, unless they have captions turned on for the whole device.
-     */
-    private fun captionsWanted() = getSystemService<CaptioningManager>()?.isEnabled == true
 
     /** Opened from the widget: the channels to switch between are the favorites. */
     private fun fromFavorites() = intent.getBooleanExtra(EXTRA_FAVORITES, false)
@@ -482,7 +479,8 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             // The quality and the tracks chosen by hand belong to each channel.
             player?.run {
                 trackSelectionParameters =
-                    trackSelectionParameters.buildUpon().clearOverrides().preferHeight(Settings.quality).build()
+                    trackSelectionParameters.buildUpon().clearOverrides().preferHeight(Settings.quality)
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
             }
             ui.name.text = loaded.name
             ui.group.text = listOf(loaded.group, playlist?.name.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
@@ -634,6 +632,24 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             warnedAudio = true
             Toast.makeText(this, R.string.audio_unsupported, Toast.LENGTH_LONG).show()
         }
+        if (Settings.subtitles) showSubtitles()
+    }
+
+    /** Turns on the best subtitles of the channel, unless the user has chosen others or none. */
+    private fun showSubtitles() {
+        val player = player ?: return
+        val parameters = player.trackSelectionParameters
+        val tracks = tracks(C.TRACK_TYPE_TEXT)
+        if (C.TRACK_TYPE_TEXT in parameters.disabledTrackTypes || tracks.any { it.selected || isOverridden(it) }) return
+        val language = textLocale().language
+        val best = tracks.filter { it.playable }.maxWithOrNull(
+            compareBy(
+                { it.format.language?.let(Locale::forLanguageTag)?.language == language },
+                { !it.isClosedCaptions }, // often announced but empty
+                { it.format.selectionFlags and C.SELECTION_FLAG_DEFAULT != 0 },
+            )
+        ) ?: return
+        player.trackSelectionParameters = parameters.buildUpon().setOverrideForType(best.toOverride()).build()
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -908,6 +924,11 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         /** The device knows the format, even if it does not guarantee this resolution or profile. */
         val playable get() = group.isTrackSupported(index, true)
         val selected get() = group.isTrackSelected(index)
+        val isClosedCaptions
+            get() = format.sampleMimeType == MimeTypes.APPLICATION_CEA608 ||
+                format.sampleMimeType == MimeTypes.APPLICATION_CEA708
+
+        fun toOverride() = TrackSelectionOverride(group.mediaTrackGroup, index)
     }
 
     private fun tracks(type: Int): List<Track> =
@@ -1047,11 +1068,8 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             }
         }
         tracks.forEachIndexed { i, track ->
-            val format = track.format
-            val closed = format.sampleMimeType == MimeTypes.APPLICATION_CEA608 ||
-                format.sampleMimeType == MimeTypes.APPLICATION_CEA708
-            val name = trackName(format)
-                ?: if (closed) getString(R.string.subtitles_cc) else getString(R.string.subtitles_n, i + 1)
+            val name = trackName(track.format)
+                ?: if (track.isClosedCaptions) getString(R.string.subtitles_cc) else getString(R.string.subtitles_n, i + 1)
             addTrack(track, name, track.selected)
         }
     }
@@ -1112,7 +1130,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         val row = addOption(text, checked) {
             select {
                 it.setTrackTypeDisabled(track.group.type, false)
-                    .setOverrideForType(TrackSelectionOverride(track.group.mediaTrackGroup, track.index))
+                    .setOverrideForType(track.toOverride())
             }
         }
         if (!track.playable) {

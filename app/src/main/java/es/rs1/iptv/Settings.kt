@@ -76,6 +76,11 @@ object Settings {
         get() = prefs.getInt("quality", 0)
         set(value) = prefs.edit { putInt("quality", value) }
 
+    /** Subtitles are shown in every channel that has them, and not only when chosen. */
+    var subtitles: Boolean
+        get() = prefs.getBoolean("subtitles", false)
+        set(value) = prefs.edit { putBoolean("subtitles", value) }
+
     /** The app opens on the favorites instead of on all the channels. */
     var startInFavorites: Boolean
         get() = prefs.getBoolean("start_favorites", false)

@@ -20,7 +20,8 @@ well-known public ones, which are maintained by third parties.
 - Favorites, which survive playlist updates and can be sorted by hand. The app can start on them, and
   a home screen widget opens them directly.
 - Playback of HLS, DASH, Smooth Streaming, RTMP, RTSP and MPEG-TS, with a choice of quality, audio
-  track and subtitles when the channel offers them, and a default resolution.
+  track and subtitles when the channel offers them, a default resolution, and the option to always
+  show the subtitles.
 - Protected channels (ClearKey, Widevine and PlayReady) whose playlist includes their license, with
   the same `#KODIPROP` lines that Kodi uses.
 - Brightness and volume controls in the player, also by sliding a finger up or down over the video:
@@ -78,7 +79,7 @@ Sources are in `app/src/main/java/es/rs1/iptv/`:
 | `Links.kt` | Recognizes links to video platforms, which are opened outside the app |
 | `RotationWatcher.kt` | Full screen button and rotation |
 | `Suggestions.kt` | Public playlists suggested when adding one |
-| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, start tab, theme, language, widget, backup and about |
+| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, subtitles, start tab, theme, language, widget, backup and about |
 | `Backup.kt` | Backup format (compressed JSON) |
 | `LogoLoader.kt` | Loading and caching of channel logos |
 | `Tls.kt` | Current root certificates for old Android versions |

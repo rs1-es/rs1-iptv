@@ -30,6 +30,11 @@ class SettingsScreen(
             R.string.settings_quality, Settings.QUALITIES, { Settings.quality }, { Settings.quality = it },
             { if (it == 0) activity.getString(R.string.quality_auto) else "${it}p" }, R.string.settings_quality_text
         )
+        choice(
+            R.string.subtitles, listOf(false, true), { Settings.subtitles }, { Settings.subtitles = it },
+            { activity.getString(if (it) R.string.subtitles_always else R.string.subtitles_chosen) },
+            R.string.settings_subtitles_text
+        )
         header(R.string.settings_general)
         choice(
             R.string.settings_start, listOf(false, true),

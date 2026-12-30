@@ -108,6 +108,9 @@
     <string name="settings_playback">Playback</string>
     <string name="settings_quality">Default resolution</string>
     <string name="settings_quality_text">If a channel doesn’t offer it, the closest one is used.</string>
+    <string name="subtitles_chosen">Only when I choose them</string>
+    <string name="subtitles_always">Whenever available</string>
+    <string name="settings_subtitles_text">If there are several, those in the language of the app are preferred.</string>
     <string name="settings_general">General</string>
     <string name="settings_start">Start tab</string>
     <string name="widget_name">Favorite channels</string>

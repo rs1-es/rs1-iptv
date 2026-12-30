@@ -188,7 +188,9 @@ object Repo {
 
     fun exportBackup(uri: Uri) {
         if (!begin { it.getString(R.string.backup_exporting) }) return
-        val preferences = Backup.Preferences(Settings.quality, Settings.language, Settings.startInFavorites, Settings.theme)
+        val preferences = Backup.Preferences(
+            Settings.quality, Settings.subtitles, Settings.language, Settings.startInFavorites, Settings.theme
+        )
         // On the writer thread, so that nothing changes halfway through the backup.
         writer.execute {
             val result = runCatching {
@@ -212,6 +214,7 @@ object Repo {
                 end({ it.getString(R.string.backup_invalid) }, false)
             } else {
                 Settings.quality = preferences.quality
+                Settings.subtitles = preferences.subtitles
                 Settings.startInFavorites = preferences.startInFavorites
                 val newTheme = preferences.theme != Settings.theme
                 if (newTheme) Settings.theme = preferences.theme

@@ -19,7 +19,13 @@ object Backup {
     private const val VERSION = 1
     private const val BUFFER = 64 * 1024
 
-    class Preferences(val quality: Int, val language: String, val startInFavorites: Boolean, val theme: String)
+    class Preferences(
+        val quality: Int,
+        val subtitles: Boolean,
+        val language: String,
+        val startInFavorites: Boolean,
+        val theme: String,
+    )
 
     /** The file is not a backup of this app, or it comes from a later version. */
     class InvalidException : IOException()
@@ -31,6 +37,7 @@ object Backup {
             json.name("version").value(VERSION)
             json.name("settings").beginObject()
             json.name("quality").value(preferences.quality)
+            json.name("subtitles").value(preferences.subtitles)
             json.name("language").value(preferences.language)
             json.name("startInFavorites").value(preferences.startInFavorites)
             json.name("theme").value(preferences.theme)
@@ -86,7 +93,8 @@ object Backup {
         var version = 0
         var quality = 0
         var language = ""
-        // These two are missing in backups made before the settings existed.
+        // These are missing in backups made before the settings existed.
+        var subtitles = false
         var startInFavorites = false
         var theme = ""
         var complete = false
@@ -97,6 +105,7 @@ object Backup {
                 "settings" -> fields {
                     when (it) {
                         "quality" -> quality = nextInt()
+                        "subtitles" -> subtitles = nextBoolean()
                         "language" -> language = nextString()
                         "startInFavorites" -> startInFavorites = nextBoolean()
                         "theme" -> theme = nextString()
@@ -114,6 +123,7 @@ object Backup {
         if (!complete) throw InvalidException()
         return Preferences(
             quality.takeIf { it in Settings.QUALITIES } ?: 0,
+            subtitles,
             language.takeIf { it in Settings.LANGUAGES }.orEmpty(),
             startInFavorites,
             theme,

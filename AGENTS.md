@@ -40,7 +40,7 @@ Everything in the repository (code, comments, docs, commit messages) is in Engli
 - Colors: `accent` (#0055D4, RS1 blue) for fills with white text; `accent_light` for icons, borders and text on the background. Each color has its light value in `values/colors.xml` and its dark one in `values-night/colors.xml`: do not write colors in layouts.
 - The app follows the theme of the device only from Android 10; before that, and on TVs, it is dark by default.
 - Android 5 ignores a new tint on an icon that is already loaded: set the tint before the icon (`showFavorite`).
-- **Subtitles are never turned on by themselves**, even if the stream marks them as default, unless captions are enabled in the accessibility settings of Android.
+- **Subtitles are never turned on by themselves**, except with the setting for it, which is off by default and applies to every channel that has them (`showSubtitles`): neither because the stream marks them as default nor because captions are enabled in Android, which many phones have without their owner knowing. That setting only gives their style.
 - `android:singleLine` on the channel address is deliberate: Android 5 cannot ellipsize in the middle with `maxLines`.
 - Everything must be reachable with a remote control or keyboard (focusable views with a visible focus state).
 
