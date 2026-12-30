@@ -12,10 +12,12 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -33,6 +35,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -53,6 +56,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -101,9 +105,23 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private var resumeAt = C.TIME_UNSET
     private var retries = 0
 
+    /** Playing without being on screen, with the notification of [PlaybackService]. */
+    private var background = false
+    private val wakeLock by lazy {
+        getSystemService<PowerManager>()?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "rs1:playback")
+            ?.apply { setReferenceCounted(false) }
+    }
+
     /** Format to try when the address does not reveal it and the first attempt failed. */
     private var guessedType: String? = null
     private var warnedAudio = false
+
+    /** The channel only has sound. */
+    private var radio = false
+    private var oggSong: String? = null
+
+    /** It has played, so an error is not because of its format. */
+    private var played = false
     private var seeking = false
 
     private lateinit var channels: ChannelAdapter
@@ -116,7 +134,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private var fullscreenUpright = false
     private val rotation by lazy { RotationWatcher(this) }
 
-    private enum class Panel { QUALITY, AUDIO, SUBTITLES, LEVELS }
+    /** Those with a [level] are only a slider and take the place of a row of buttons. */
+    private enum class Panel(val level: Levels.Kind? = null) {
+        QUALITY, AUDIO, SUBTITLES, BRIGHTNESS(Levels.Kind.BRIGHTNESS), VOLUME(Levels.Kind.VOLUME)
+    }
     private var panel: Panel? = null
     private var controlsBeforePanel = false
     private val levels by lazy { Levels(this) }
@@ -126,6 +147,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         // When paused, at the end of a video or with an error message they stay visible.
         if (panel == null && !ui.error.isVisible && isActive()) showControls(false)
     }
+    private var levelRow: View? = null
     private val hideLevel = Runnable { ui.level.isVisible = false }
     private val reconnect = Runnable {
         player?.run {
@@ -185,8 +207,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.audio.setOnClickListener { openPanel(Panel.AUDIO) }
         ui.subs.setOnClickListener { openPanel(Panel.SUBTITLES) }
         ui.aspect.setOnClickListener { nextAspect() }
-        ui.levels.isVisible = levels.kinds.isNotEmpty()
-        ui.levels.setOnClickListener { openPanel(Panel.LEVELS) }
+        ui.brightness.isVisible = Levels.Kind.BRIGHTNESS in levels.kinds
+        ui.brightness.setOnClickListener { openPanel(Panel.BRIGHTNESS) }
+        ui.volume.isVisible = Levels.Kind.VOLUME in levels.kinds
+        ui.volume.setOnClickListener { openPanel(Panel.VOLUME) }
         ui.panelClose.setOnClickListener { closePanel() }
         below.url.setOnClickListener { showUrl() }
         ui.retry.setOnClickListener { play() }
@@ -215,7 +239,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             when {
                 panel != null -> closePanel()
                 fullscreenUpright || rotation.isForcedLandscape -> toggleFullscreen()
-                else -> finish()
+                else -> leave()
             }
         }
         applyLayout()
@@ -224,8 +248,13 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // From the notification: onStart takes care of it, unless it was closed in the meantime.
+        if (intent.getBooleanExtra(EXTRA_RETURN, false)) return
         setIntent(intent)
-        channelId = intent.getLongExtra(EXTRA_ID, 0)
+        val id = intent.getLongExtra(EXTRA_ID, 0)
+        // The one that was playing in the bar of the list: it just goes on, now in this screen.
+        if (id == channelId && channel != null && isActive() && !ui.error.isVisible) return showQueue()
+        channelId = id
         // If the screen was hidden, onStart opens it.
         if (player != null) open(channelId, fromFavorites()) else channel = null
     }
@@ -237,25 +266,251 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     override fun onStart() {
         super.onStart()
-        createPlayer()
-        if (channel == null) open(channelId, fromFavorites()) else play()
+        val wasMini = takeBack()
+        MiniPlayer.source?.close() // another player, if a channel was opened from the widget
+        when {
+            background -> leaveBackground()
+            wasMini && player != null -> showControls(channel?.id == channelId && (!isActive() || ui.error.isVisible))
+            else -> {
+                PlaybackService.host?.close() // another player, if the app was opened twice
+                createPlayer()
+                if (channel == null) open(channelId, fromFavorites()) else play()
+            }
+        }
         handler.post(tick)
         rotation.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        takeBack() // going to the list and back so quickly that this screen was not stopped
     }
 
     override fun onStop() {
         rotation.stop()
         handler.removeCallbacks(tick)
-        handler.removeCallbacks(reconnect)
         handler.removeCallbacks(hideControls)
         hideLevel.run()
+        // In the bar of the list it is still on the screen.
+        if (MiniPlayer.source !== mini && !enterBackground()) release()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (MiniPlayer.source === mini) MiniPlayer.show(null)
+        release()
+        super.onDestroy()
+    }
+
+    private fun release() {
+        handler.removeCallbacks(reconnect)
         player?.let {
+            it.enableVideo(true)
             trackParameters = it.trackSelectionParameters
             resumeAt = if (isVod()) it.currentPosition else C.TIME_UNSET
             it.release()
         }
         player = null
-        super.onStop()
+        if (!background) return
+        background = false
+        wakeLock?.release()
+        PlaybackService.stop()
+    }
+
+    // --- Background playback ---
+
+    /** When leaving the screen, goes on with the sound if the setting is on and there is something playing. */
+    private fun enterBackground(): Boolean {
+        val player = player ?: return false
+        if (!goesOnInBackground() || isFinishing || isChangingConfigurations) return false
+        if (channel == null || !isActive() || ui.error.isVisible) return false
+        if (!PlaybackService.start(this, if (MiniPlayer.source === mini) mini else host)) return false
+        background = true
+        player.setWakeMode(C.WAKE_MODE_NETWORK)
+        player.enableVideo(false)
+        return true
+    }
+
+    private fun goesOnInBackground() = when (Settings.background) {
+        Settings.BACKGROUND_ALL -> true
+        Settings.BACKGROUND_RADIO -> radio
+        else -> false
+    }
+
+    private fun leaveBackground() {
+        background = false
+        wakeLock?.release()
+        PlaybackService.stop()
+        val player = player ?: return
+        player.setWakeMode(C.WAKE_MODE_NONE)
+        drawn = false
+        ui.shutter.isVisible = true // until there is a picture again
+        player.enableVideo(true)
+        updateProgress()
+        if (!isActive()) showControls(true) // paused from the notification
+    }
+
+    /** Without a screen, decoding the video would only use up battery. */
+    private fun ExoPlayer.enableVideo(enable: Boolean) {
+        trackSelectionParameters =
+            trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !enable).build()
+    }
+
+    /** The player lets the device sleep while it is stopped, for example before reconnecting. */
+    private fun stayAwake() {
+        if (background) wakeLock?.acquire(AWAKE_MS)
+    }
+
+    private val host = object : PlaybackService.Host {
+        override val state
+            get() = PlaybackService.State(
+                title = channel?.name.orEmpty(),
+                text = when {
+                    ui.error.isVisible -> ui.errorTitle.text.toString()
+                    else -> song().ifEmpty { ui.group.text.toString() }
+                },
+                logo = channel?.logo.orEmpty(),
+                playing = goesOn() && !ui.error.isVisible,
+                loading = player?.playbackState != Player.STATE_READY,
+                queue = Repo.queue.size > 1,
+                duration = if (isVod()) player?.duration ?: 0 else 0,
+            )
+        /** Unlike [isActive], a live stream that was cut and is about to reconnect also counts. */
+        private fun goesOn() =
+            player?.run { playWhenReady && !(playbackState == Player.STATE_ENDED && isVod()) } == true
+
+        override val position get() = player?.currentPosition ?: 0
+
+        override fun play() {
+            if (!state.playing) togglePlay()
+        }
+
+        override fun pause() {
+            player?.pause()
+        }
+
+        override fun zap(step: Int) = this@PlayerActivity.zap(step)
+
+        override fun seekTo(position: Long) {
+            player?.seekTo(position)
+        }
+
+        override fun close() = release()
+    }
+
+    // --- Mini player ---
+
+    /** Goes back to the list. What is playing goes on in the bar at the bottom of it. */
+    private fun leave() {
+        val goesOn = channel != null && isActive() && !ui.error.isVisible
+        // From the widget there is no list to go back to.
+        val list = !isTaskRoot || !fromFavorites()
+        if (goesOn && list) {
+            MiniPlayer.show(mini)
+            startActivity(
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+                withoutAnimation(this)
+            )
+            return
+        }
+        if (isTaskRoot && list) startActivity(Intent(this, MainActivity::class.java), withoutAnimation(this))
+        finish()
+        @Suppress("DEPRECATION") // its replacement is from Android 14
+        if (list) overridePendingTransition(0, 0)
+    }
+
+    /** Whether the bar had the picture, which returns to this screen. */
+    private fun takeBack(): Boolean {
+        if (MiniPlayer.source !== mini) return false
+        MiniPlayer.handBack()
+        showOn(ui.surface)
+        return true
+    }
+
+    /** There is a picture on the surface in use, here or in the bar. */
+    private var drawn = false
+
+    private fun showOn(surface: SurfaceView) {
+        drawn = false
+        // The one that is left keeps its last picture: covering it would be a black flash.
+        if (surface === ui.surface) ui.shutter.isVisible = true
+        player?.setVideoSurfaceView(surface)
+    }
+
+    private val mini = object : MiniPlayer.Source, PlaybackService.Host by host {
+        /** It was not paused when it was released. */
+        private var resumes = false
+
+        override val video get() = !radio && !ui.error.isVisible
+        override val picture get() = video && drawn
+        override val aspect
+            get() = player?.videoSize?.takeIf { it.height > 0 }
+                ?.let { it.width * it.pixelWidthHeightRatio / it.height } ?: 0f
+        override val inBackground get() = goesOnInBackground()
+
+        override fun showOn(surface: SurfaceView) = this@PlayerActivity.showOn(surface)
+
+        override fun onHidden() {
+            resumes = isActive()
+            if (!enterBackground()) release()
+        }
+
+        override fun onShown() {
+            if (background) leaveBackground()
+            if (player != null) return
+            createPlayer()
+            if (resumes) play()
+        }
+
+        override fun close() {
+            release()
+            MiniPlayer.show(null)
+            finish()
+        }
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        updateRadio()
+        publish()
+    }
+
+    /** Tells the changes to those that show what is playing elsewhere. */
+    private fun publish() {
+        PlaybackService.update()
+        MiniPlayer.update()
+    }
+
+    // --- Radio ---
+
+    /** What is playing, if it is a radio station that tells it. */
+    private fun song(): String {
+        if (!radio) return ""
+        return oggSong ?: player?.mediaMetadata?.let { songName(it.artist, it.title) }.orEmpty()
+    }
+
+    private fun showOggSong(song: String) {
+        oggSong = song
+        updateRadio()
+        publish()
+    }
+
+    /** The logo and the song, where the picture would be. The controls and the messages take their place. */
+    private fun updateRadio() {
+        for (view in arrayOf(ui.quality, ui.subs, ui.aspect)) view.isVisible = !radio
+        val show = radio && !ui.controls.isVisible && !ui.error.isVisible && !ui.buffering.isVisible
+        ui.radio.isVisible = show
+        if (!show) return
+        val channel = channel ?: return
+        if (ui.radioName.text.toString() != channel.name || ui.radioLogo.tag != channel.logo) {
+            ui.radioName.text = channel.name
+            ui.radioInitials.text = initials(channel.name)
+            ui.radioInitials.isVisible = true
+            Repo.logos.load(channel.logo, ui.radioLogo) { ui.radioInitials.isVisible = false }
+        }
+        ui.radioName.isVisible = !portrait
+        val song = song()
+        ui.radioSong.isVisible = song.isNotEmpty()
+        if (ui.radioSong.text.toString() != song) ui.radioSong.text = song
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -281,13 +536,9 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.optionsRow.gravity = if (portrait) Gravity.START else Gravity.END
         // In portrait the progress bar takes the space left by the buttons.
         ui.seekRow.moveTo(if (portrait) ui.optionsSlot else ui.seekSlot)
-        ui.panel.moveTo(
-            if (portrait) below.root else ui.playerBox,
-            FrameLayout.LayoutParams(
-                if (portrait) MATCH_PARENT else (320 * density).toInt(), MATCH_PARENT, Gravity.END
-            )
-        )
+        placePanel()
         applyLook()
+        updateRadio()
 
         below.root.isVisible = portrait
         ui.playerBox.updateLayoutParams {
@@ -316,6 +567,37 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         updateProgress()
     }
 
+    /** The panel covers the lower part in portrait and one side in full screen, except for the sliders. */
+    private fun placePanel() {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val cut = insets?.getInsets(WindowInsetsCompat.Type.displayCutout())?.takeIf { !portrait }
+        val level = panel?.level != null
+        val slot = when {
+            !portrait -> ui.playerBox
+            level -> below.infoOptionsSlot
+            else -> below.root
+        }
+        ui.panel.moveTo(slot, when {
+            !level -> FrameLayout.LayoutParams(if (portrait) MATCH_PARENT else dp(320), MATCH_PARENT, Gravity.END)
+            portrait -> FrameLayout.LayoutParams(MATCH_PARENT, dp(44)).apply {
+                leftMargin = dp(12)
+                rightMargin = dp(12)
+            }
+            else -> FrameLayout.LayoutParams(
+                dp(minOf(400, resources.configuration.screenWidthDp - 32)), dp(56), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = dp(24) + (cut?.bottom ?: 0) }
+        })
+        ui.panel.background = ContextCompat.getDrawable(
+            look, if (level) R.drawable.bg_level else if (portrait) R.color.surface else R.drawable.bg_panel
+        )
+        if (level) ui.panel.setPadding(dp(14), 0, dp(2), 0)
+        else ui.panel.setPadding(dp(12), dp(12), dp(8) + (cut?.right ?: 0), 0)
+        ui.panelTitle.isVisible = !level
+        ui.panelScroll.isVisible = !level
+        ui.options.isInvisible = level && portrait
+    }
+
     /** Gives the views that change place the colors of where they are. */
     private fun applyLook() {
         val look = look
@@ -328,14 +610,13 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         showFavorite(ui.fav, channel?.fav == true, R.color.text, look)
         for ((button, icon) in arrayOf(
             ui.quality to R.drawable.ic_quality, ui.audio to R.drawable.ic_audio, ui.subs to R.drawable.ic_subtitles,
-            ui.aspect to R.drawable.ic_aspect, ui.levels to R.drawable.ic_brightness,
+            ui.aspect to R.drawable.ic_aspect, ui.brightness to R.drawable.ic_brightness,
+            ui.volume to R.drawable.ic_volume,
         )) {
             button.background = drawable(R.drawable.bg_pill)
             button.setTextColor(color(R.color.text))
-            val end = if (button === ui.levels) drawable(R.drawable.ic_volume) else null
-            button.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(icon), null, end, null)
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(icon), null, null, null)
         }
-        ui.panel.background = drawable(if (portrait) R.color.surface else R.drawable.bg_panel)
         ui.panelTitle.setTextColor(color(R.color.text))
         ui.panelClose.background = drawable(R.drawable.bg_round_button)
         ui.panelClose.setImageDrawable(drawable(R.drawable.ic_close))
@@ -362,15 +643,14 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             ui.topBar.updatePadding(left = edge / 4, top = 0, right = edge / 4)
             ui.bottomBar.updatePadding(left = edge * 3 / 4, right = edge / 4, bottom = 0)
             below.root.updatePadding(bottom = bars.bottom)
-            ui.panel.updatePadding(right = edge / 2)
         } else {
             // The bars are ignored because they are hidden: only the cutouts matter.
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
             ui.root.setPadding(0, 0, 0, 0)
             ui.topBar.updatePadding(left = edge + cut.left, top = edge / 2 + cut.top, right = edge + cut.right)
             ui.bottomBar.updatePadding(left = edge + cut.left, right = edge / 2 + cut.right, bottom = edge + cut.bottom)
-            ui.panel.updatePadding(right = edge / 2 + cut.right)
         }
+        placePanel()
     }
 
     private fun isTablet() = resources.configuration.smallestScreenWidthDp >= 600
@@ -421,7 +701,13 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             .setTargetBufferBytes((memory / 4).coerceIn(12, 48) * 1024 * 1024)
             .build()
         val sources = DefaultMediaSourceFactory(this)
-            .setDataSourceFactory(DefaultDataSource.Factory(this, http))
+            .setDataSourceFactory {
+                val url = channel?.url
+                val source = ResolvingDataSource(
+                    DefaultDataSource.Factory(this, http).createDataSource(), PointerResolver(http)
+                )
+                OggSource(source) { song -> handler.post { if (channel?.url == url) showOggSong(song) } }
+            }
             .setDrmSessionManagerProvider {
                 val drm = channel?.drm.orEmpty()
                 if (drm.isEmpty()) DrmSessionManager.DRM_UNSUPPORTED else Drm.sessionManager(drm, http)
@@ -476,6 +762,9 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             resumeAt = C.TIME_UNSET
             guessedType = null
             warnedAudio = false
+            radio = false
+            oggSong = null
+            played = false
             // The quality and the tracks chosen by hand belong to each channel.
             player?.run {
                 trackSelectionParameters =
@@ -488,6 +777,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             showQueue()
             showFavorite(ui.fav, loaded.fav, R.color.text, look)
             play()
+            publish()
         }
     }
 
@@ -541,6 +831,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         val queue = Repo.queue
         val index = queue.indexOf(channelId)
         if (index < 0 || queue.size < 2) return
+        stayAwake()
         player?.stop()
         open(queue[(index + step + queue.size) % queue.size])
     }
@@ -582,6 +873,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         when (state) {
             Player.STATE_READY -> {
                 retries = 0
+                played = true
                 ui.error.isVisible = false
             }
             // The server has cut a live stream: reconnect.
@@ -604,10 +896,12 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     }
 
     override fun onRenderedFirstFrame() {
+        drawn = true
         ui.shutter.isVisible = false
     }
 
     private fun coverVideo() {
+        drawn = false
         ui.shutter.isVisible = true
         ui.subtitles.setCues(emptyList())
     }
@@ -617,11 +911,14 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     }
 
     override fun onTracksChanged(tracks: Tracks) {
+        radio = tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO)
+        // If it goes on without the screen, there is no need to keep it on: there is nothing to see.
+        ui.root.keepScreenOn = !(radio && goesOnInBackground())
         updateButtons()
-        panel?.takeIf { it != Panel.LEVELS }?.let(::fillPanel) // a slider may be in use
+        panel?.takeIf { it.level == null }?.let(::fillPanel) // a slider may be in use
         // Without any track to play there is no error: the screen would stay black.
         val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }
-        if (groups.isNotEmpty() && groups.none { it.isSelected }) {
+        if (!background && groups.isNotEmpty() && groups.none { it.isSelected }) {
             val protected = groups.any { group ->
                 (0 until group.length).any { group.getTrackSupport(it) == C.FORMAT_UNSUPPORTED_DRM }
             }
@@ -672,16 +969,20 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
                 start(player)
             }
             error.errorCode in 2000..2999 && (status == null || status >= 500) -> retryOr { showError(error) }
+            // Something in the stream that the decoder could not take: another song, an ad…
+            radio && played && error.errorCode in 3000..4999 -> retryOr { showError(error) }
             else -> showError(error)
         }
     }
 
     private fun retryOr(giveUp: () -> Unit) {
-        if (retries >= MAX_RETRIES) return giveUp()
+        // Without looking at the screen, it is better to wait for the connection to come back.
+        if (retries >= if (background) MAX_RETRIES_BACKGROUND else MAX_RETRIES) return giveUp()
         retries++
+        stayAwake()
         ui.buffering.isVisible = true
         handler.removeCallbacks(reconnect)
-        handler.postDelayed(reconnect, retries * 1_500L)
+        handler.postDelayed(reconnect, retries.coerceAtMost(6) * 1_500L)
     }
 
     private fun showError(error: PlaybackException?) {
@@ -731,6 +1032,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.error.isVisible = true
         updateButtons()
         showControls(true)
+        publish()
     }
 
     /** Opens the channel in the app Android has for that address (without one, the browser) or always in the browser. */
@@ -808,6 +1110,8 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             }
             listOfNotNull(codecName(audio.sampleMimeType), layout).joinToString(" ")
                 .takeIf { it.isNotEmpty() }?.let { parts += it }
+            val bitrate = tracks(C.TRACK_TYPE_AUDIO).find { it.selected }?.format?.bitrate ?: 0
+            if (radio && bitrate > 0) parts += "${bitrate / 1000} kbps"
         }
         val text = parts.joinToString(" · ")
         if (below.tech.text.toString() != text) below.tech.text = text
@@ -835,6 +1139,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         applySystemBars() // the keyboard or other windows may have brought them back
         ui.controls.isVisible = show
         ui.center.isVisible = !ui.error.isVisible
+        updateRadio()
         if (show) {
             if (!ui.root.isInTouchMode && ui.controls.findFocus() == null) ui.play.requestFocus()
             keepControls()
@@ -986,10 +1291,11 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private fun openPanel(which: Panel) {
         panel = which
         controlsBeforePanel = ui.controls.isVisible
+        placePanel()
         fillPanel(which)
         ui.panel.isVisible = true
         showControls(false)
-        if (!ui.root.isInTouchMode) (ui.panelItems.getChildAt(0) ?: ui.panelClose).requestFocus()
+        if (!ui.root.isInTouchMode) (levelRow ?: ui.panelItems.getChildAt(0) ?: ui.panelClose).requestFocus()
     }
 
     /** Closing it does not bring up the controls, unless they were already visible with the video stopped. */
@@ -997,23 +1303,27 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         val closed = panel ?: return
         panel = null
         ui.panel.isVisible = false
+        placePanel()
         showControls(controlsBeforePanel && !isActive())
         // With a remote or keyboard, in portrait the focus returns to the button that opened it.
         if (portrait && !ui.root.isInTouchMode) when (closed) {
             Panel.QUALITY -> ui.quality
             Panel.AUDIO -> ui.audio
             Panel.SUBTITLES -> ui.subs
-            Panel.LEVELS -> ui.levels
+            Panel.BRIGHTNESS -> ui.brightness
+            Panel.VOLUME -> ui.volume
         }.requestFocus()
     }
 
     private fun fillPanel(which: Panel) {
         ui.panelItems.removeAllViews()
+        levelRow?.let(ui.panelHeader::removeView)
+        levelRow = null
         when (which) {
             Panel.QUALITY -> fillQuality()
             Panel.AUDIO -> fillAudio()
             Panel.SUBTITLES -> fillSubtitles()
-            Panel.LEVELS -> fillLevels()
+            Panel.BRIGHTNESS, Panel.VOLUME -> which.level?.let(::fillLevel)
         }
     }
 
@@ -1074,32 +1384,36 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         }
     }
 
-    private fun fillLevels() {
-        ui.panelTitle.setText(R.string.levels)
-        for (kind in levels.kinds) {
-            val row = ItemLevelBinding.inflate(LayoutInflater.from(look), ui.panelItems, true)
-            row.label.setText(kind.label)
-            row.label.setCompoundDrawablesRelativeWithIntrinsicBounds(ContextCompat.getDrawable(look, kind.icon), null, null, null)
-            row.bar.contentDescription = getString(kind.label)
-            row.bar.max = levels.steps(kind)
-            row.bar.keyProgressIncrement = 1
-            row.bar.progress = (levels[kind] * row.bar.max).roundToInt()
-            row.bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (fromUser) levels[kind] = progress.toFloat() / bar.max
-                }
+    private fun fillLevel(kind: Levels.Kind) {
+        val row = ItemLevelBinding.inflate(LayoutInflater.from(look), ui.panelHeader, false)
+        ui.panelHeader.addView(row.root, 0)
+        levelRow = row.root
+        row.icon.setImageDrawable(ContextCompat.getDrawable(look, kind.icon))
+        row.value.text = percent(levels[kind])
+        row.bar.contentDescription = getString(kind.label)
+        row.bar.max = levels.steps(kind)
+        row.bar.keyProgressIncrement = 1
+        row.bar.progress = (levels[kind] * row.bar.max).roundToInt()
+        row.bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                val value = progress.toFloat() / bar.max
+                if (fromUser) levels[kind] = value
+                row.value.text = percent(value)
+            }
 
-                override fun onStartTrackingTouch(bar: SeekBar) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar) = Unit
-            })
-        }
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
     }
+
+    private fun percent(value: Float): String =
+        NumberFormat.getPercentInstance(textLocale()).format(value.toDouble())
 
     /** Shows for a moment the value that a finger is changing over the video. */
     private fun showLevel(kind: Levels.Kind, value: Float) {
         ui.levelIcon.setImageResource(kind.icon)
         ui.levelBar.progress = (value * 100).roundToInt()
-        ui.levelText.text = NumberFormat.getPercentInstance(textLocale()).format(value.toDouble())
+        ui.levelText.text = percent(value)
         ui.level.isVisible = true
         handler.removeCallbacks(hideLevel)
         handler.postDelayed(hideLevel, LEVEL_MS)
@@ -1166,7 +1480,12 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     companion object {
         const val EXTRA_ID = "channel"
         const val EXTRA_FAVORITES = "favorites"
+
+        /** Only brings back to the screen what is playing. */
+        const val EXTRA_RETURN = "return"
         private const val MAX_RETRIES = 4
+        private const val MAX_RETRIES_BACKGROUND = 20
+        private const val AWAKE_MS = 30_000L
         private const val CONTROLS_MS = 4_000L
         private const val LEVEL_MS = 800L
         private const val SEEK_STEPS = 1000

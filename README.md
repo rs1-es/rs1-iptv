@@ -3,8 +3,8 @@
 A lightweight Android app to watch IPTV channels from M3U playlists. It works from Android 5.0
 (API 21), so it also suits old devices, and the APK takes about 2.4 MB.
 
-The app does not include any channels: you add your own playlists. It also suggests a couple of
-well-known public ones, which are maintained by third parties.
+The app does not include any channels: you add your own playlists. It also suggests some
+well-known public ones, of the whole world or of a country you choose, maintained by third parties.
 
 <p>
 <img src="docs/screenshots/channels.png" alt="Channel list with search and categories" width="240">
@@ -16,23 +16,30 @@ well-known public ones, which are maintained by third parties.
 
 - Import M3U playlists from a web address or a file (`.m3u8` and gzip-compressed ones too).
 - Search channels by name, ignoring case and accents, and filter them by category or playlist.
+  When there are many categories, they are chosen from a list with its own search.
 - Channels that are in several playlists with the same URL are shown only once.
 - Favorites, which survive playlist updates and can be sorted by hand. The app can start on them, and
   a home screen widget opens them directly.
 - Playback of HLS, DASH, Smooth Streaming, RTMP, RTSP and MPEG-TS, with a choice of quality, audio
   track and subtitles when the channel offers them, a default resolution, and the option to always
   show the subtitles.
+- Radio stations, with their logo and the song that is playing. They can also be given by a `.pls` or
+  `.m3u` file that holds their address.
+- Mini player: when going back to the list, the channel goes on in a bar above the tabs, with its
+  picture or, for the radio, the current song.
+- Optional background playback, only for the radio or for all channels: the sound goes on when leaving
+  the app or turning off the screen, with controls in the notification and on the lock screen.
 - Protected channels (ClearKey, Widevine and PlayReady) whose playlist includes their license, with
   the same `#KODIPROP` lines that Kodi uses.
 - Brightness and volume controls in the player, also by sliding a finger up or down over the video:
-  on the left half for the brightness, on the right half for the volume.
+  on the left half for the brightness, on the right half for the volume. Each one has its own button too.
 - In portrait, the video stays on top with the channel details and the list below; in landscape,
   it fills the screen.
 - Automatic reconnection when a live stream drops.
 - Light and dark theme, which can follow that of the device (Android 10 or later).
 - Backup of playlists, favorites and settings to a file.
 - English, Spanish and French interface.
-- No ads and no tracking. It only asks for network permissions.
+- No ads and no tracking. It only asks for permissions to use the network and to play in the background.
 
 ## Install
 
@@ -73,13 +80,17 @@ Sources are in `app/src/main/java/es/rs1/iptv/`:
 | `Repo.kt` | Downloads, imports and backups in the background |
 | `MainActivity.kt`, `Adapters.kt` | Main screen |
 | `PlayerActivity.kt` | Player (Media3 ExoPlayer) |
+| `MiniPlayer.kt` | Bar with what goes on playing after leaving the player |
+| `PlaybackService.kt` | Notification and system controls of the background playback |
+| `Ogg.kt`, `Pointers.kt` | Radio stations: songs in Ogg streams, and `.pls` and `.m3u` files |
 | `Drm.kt` | Licenses of protected channels |
 | `Levels.kt` | Brightness and volume of the player |
 | `FavoritesWidget.kt` | Home screen widget with the favorites |
 | `Links.kt` | Recognizes links to video platforms, which are opened outside the app |
 | `RotationWatcher.kt` | Full screen button and rotation |
-| `Suggestions.kt` | Public playlists suggested when adding one |
-| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, subtitles, start tab, theme, language, widget, backup and about |
+| `Suggestions.kt` | Public playlists suggested when adding one, some of them by country |
+| `PickerSheet.kt` | List with a search, to choose a category or a country |
+| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, subtitles, background playback, start tab, theme, language, widget, backup and about |
 | `Backup.kt` | Backup format (compressed JSON) |
 | `LogoLoader.kt` | Loading and caching of channel logos |
 | `Tls.kt` | Current root certificates for old Android versions |

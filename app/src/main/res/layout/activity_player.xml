@@ -40,6 +40,64 @@
             android:layout_height="match_parent"
             android:background="@android:color/black" />
 
+        <!-- In place of the picture when the channel only has sound. -->
+        <LinearLayout
+            android:id="@+id/radio"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="132dp"
+                android:layout_height="100dp"
+                android:background="@drawable/bg_logo">
+
+                <TextView
+                    android:id="@+id/radio_initials"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:importantForAccessibility="no"
+                    android:textColor="@color/logo_text"
+                    android:textSize="32sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/radio_logo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter" />
+            </FrameLayout>
+
+            <!-- In portrait it is already below. -->
+            <TextView
+                android:id="@+id/radio_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/text_dim"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/radio_song"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="2"
+                android:textColor="@color/text"
+                android:textSize="18sp" />
+        </LinearLayout>
+
         <ProgressBar
             android:id="@+id/buffering"
             android:layout_width="56dp"
@@ -262,12 +320,20 @@
                                     app:drawableStartCompat="@drawable/ic_aspect" />
 
                                 <TextView
-                                    android:id="@+id/levels"
+                                    android:id="@+id/brightness"
                                     style="@style/PlayerButton"
-                                    android:contentDescription="@string/levels"
+                                    android:contentDescription="@string/brightness"
+                                    android:drawablePadding="0dp"
                                     android:paddingEnd="12dp"
-                                    app:drawableEndCompat="@drawable/ic_volume"
                                     app:drawableStartCompat="@drawable/ic_brightness" />
+
+                                <TextView
+                                    android:id="@+id/volume"
+                                    style="@style/PlayerButton"
+                                    android:contentDescription="@string/volume"
+                                    android:drawablePadding="0dp"
+                                    android:paddingEnd="12dp"
+                                    app:drawableStartCompat="@drawable/ic_volume" />
                             </LinearLayout>
                         </HorizontalScrollView>
                     </FrameLayout>
@@ -396,17 +462,18 @@
             android:background="@drawable/bg_panel"
             android:clickable="true"
             android:focusable="false"
+            android:gravity="center_vertical"
             android:orientation="vertical"
             android:paddingStart="12dp"
             android:paddingTop="12dp"
             android:visibility="gone">
 
             <LinearLayout
+                android:id="@+id/panel_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="12dp">
+                android:orientation="horizontal">
 
                 <TextView
                     android:id="@+id/panel_title"
@@ -415,17 +482,22 @@
                     android:layout_weight="1"
                     android:accessibilityHeading="true"
                     android:fontFamily="sans-serif-medium"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="0dp"
                     android:textColor="@color/text"
                     android:textSize="20sp" />
 
                 <ImageButton
                     android:id="@+id/panel_close"
                     style="@style/IconButton"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
                     android:contentDescription="@string/close"
                     android:src="@drawable/ic_close" />
             </LinearLayout>
 
             <ScrollView
+                android:id="@+id/panel_scroll"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent">
 

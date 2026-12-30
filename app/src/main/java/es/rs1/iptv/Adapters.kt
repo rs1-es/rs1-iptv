@@ -223,6 +223,8 @@ class ChipAdapter(private val onClick: (Chip) -> Unit) : RecyclerView.Adapter<Ch
 
     sealed class Chip {
         data class OnlyPlaylist(val name: String) : Chip()
+        /** Opens the list with all the categories. */
+        data class Browse(val count: Int) : Chip()
         data object All : Chip()
         data class Group(val name: String) : Chip()
     }
@@ -250,9 +252,12 @@ class ChipAdapter(private val onClick: (Chip) -> Unit) : RecyclerView.Adapter<Ch
         val context = holder.text.context
         holder.text.text = when (chip) {
             is Chip.OnlyPlaylist -> context.getString(R.string.playlist_filter, chip.name)
+            is Chip.Browse -> "${context.getString(R.string.categories)} · ${chip.count}"
             is Chip.All -> context.getString(R.string.all)
-            is Chip.Group -> chip.name.ifEmpty { context.getString(R.string.no_group) }
+            is Chip.Group -> categoryName(context, chip.name)
         }
+        val icon = if (chip is Chip.Browse) R.drawable.ic_list else 0
+        holder.text.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
         holder.text.isActivated = chip == selected
         holder.text.isSelected = chip == selected // announced by screen readers
         holder.text.setOnClickListener { onClick(chip) }

@@ -4,6 +4,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Background playback. Its notification does not need permission, as it has a media session. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- Also installable on devices without a touchscreen. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -36,6 +41,11 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:theme="@style/Theme.Iptv.Player" />
+
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <receiver
             android:name=".FavoritesWidget"

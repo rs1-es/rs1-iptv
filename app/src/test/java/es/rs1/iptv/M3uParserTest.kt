@@ -94,6 +94,11 @@ class M3uParserTest {
         assertEquals(listOf("One", "Alternative", "three.ts"), list.map { it.name })
     }
 
+    @Test fun removesTheDashOfAnEmptyArtist() {
+        val list = parse("#EXTINF:0, - Radio One\nhttp://x/1\n#EXTINF:0,A - B\nhttp://x/2\n#EXTINF:0,-5 live\nhttp://x/3")
+        assertEquals(listOf("Radio One", "A - B", "-5 live"), list.map { it.name })
+    }
+
     @Test fun ignoresWebPagesAndLooseText() {
         assertEquals(emptyList<M3uEntry>(), parse("<html>\n<a href=\"http://x/\">x</a>\nhello\n</html>"))
     }

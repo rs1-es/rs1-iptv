@@ -1,5 +1,6 @@
 package es.rs1.iptv
 
+import android.content.Context
 import java.text.Normalizer
 import java.util.Locale
 
@@ -56,3 +57,9 @@ fun normalizeForSearch(text: String): String {
     if (lower.all { it.code < 128 }) return lower
     return MARKS.replace(Normalizer.normalize(lower, Normalizer.Form.NFD), "")
 }
+
+/** Category of the channels and how many it has. */
+class Category(val name: String, val count: Int)
+
+/** Name to show, since the channels without a category also make up one. */
+fun categoryName(context: Context, name: String): String = name.ifEmpty { context.getString(R.string.no_group) }

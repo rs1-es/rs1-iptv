@@ -235,6 +235,10 @@
             app:icon="@drawable/ic_add" />
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
+    <include
+        android:id="@+id/mini"
+        layout="@layout/mini_player" />
+
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/nav"
         android:layout_width="match_parent"

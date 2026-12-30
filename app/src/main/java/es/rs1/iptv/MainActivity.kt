@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.KeyEvent
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +43,7 @@ import es.rs1.iptv.ChipAdapter.Chip
 import es.rs1.iptv.databinding.ActivityMainBinding
 import es.rs1.iptv.databinding.ItemSuggestionBinding
 import es.rs1.iptv.databinding.SheetAddBinding
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
     private lateinit var playlists: PlaylistAdapter
     private lateinit var chips: ChipAdapter
     private lateinit var settings: SettingsScreen
+    private lateinit var mini: MiniPlayer
 
     private var tab = R.id.tab_channels
 
@@ -60,9 +63,16 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
     private var playlistId: Long? = null
     private var group: String? = null
 
+    /** Categories of what is shown. */
+    private var categories = emptyList<Category>()
+
+    /** The one chosen in the whole list, which goes at the start of the row. */
+    private var pickedGroup: String? = null
+
     /** Discards the results of queries that no longer match what is shown. */
     private var request = 0
     private var sheet: BottomSheetDialog? = null
+    private var countrySheet: BottomSheetDialog? = null
     private var pendingName = ""
 
     /** The file being picked is a backup and not a playlist. */
@@ -153,6 +163,8 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
             if (tab == R.id.tab_favorites) ui.nav.selectedItemId = R.id.tab_channels else reload(toTop = true)
         }
 
+        mini = MiniPlayer(ui.mini) { openPlayer(Intent().putExtra(PlayerActivity.EXTRA_RETURN, true)) }
+
         ui.nav.selectedItemId = tab
         ui.nav.setOnItemSelectedListener {
             if (tab != it.itemId) {
@@ -178,7 +190,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
                     reload(toTop = true)
                 }
                 tab != homeTab() -> ui.nav.selectedItemId = homeTab()
-                else -> finish()
+                else -> exit()
             }
         }
 
@@ -200,10 +212,25 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
                 else ViewGroup.LayoutParams.WRAP_CONTENT
             }
             ui.nav.isVisible = keyboard == 0
+            mini.covered = keyboard > 0
             WindowInsetsCompat.CONSUMED
         }
         applyOrientation(resources.configuration)
         FavoritesWidget.updateAll(this) // changing the language or the theme recreates this screen
+    }
+
+    private fun exit() {
+        val playing = MiniPlayer.source ?: return finishAffinity()
+        // The player is below this screen: finishing this one would show it.
+        if (!playing.inBackground) playing.close()
+        moveTaskToBack(true)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val toggles = event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK
+        if (!toggles || MiniPlayer.source == null) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) MiniPlayer.toggle()
+        return true
     }
 
     /** Tab the app starts on, and the last one when going back. */
@@ -232,14 +259,17 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
         Repo.listener = this
         onTaskState()
         reload()
+        mini.start()
     }
 
     override fun onStop() {
+        mini.stop(recreated = isChangingConfigurations)
         if (Repo.listener === this) Repo.listener = null
         super.onStop()
     }
 
     override fun onDestroy() {
+        countrySheet?.dismiss()
         sheet?.dismiss()
         super.onDestroy()
     }
@@ -344,7 +374,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
             // The chosen playlist or category may be gone.
             val list = lists.find { it.id == playlistId }
             val groups = if (favorites) emptyList() else db.groups(list?.id)
-            val shownGroup = group?.takeIf { it in groups }
+            val shownGroup = group?.takeIf { name -> groups.any { it.name == name } }
             val filter =
                 if (favorites) Filter(query = query, favOnly = true)
                 else Filter(list?.id, shownGroup, query)
@@ -383,7 +413,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
 
     private class Content(
         val playlist: Playlist?,
-        val groups: List<String>,
+        val groups: List<Category>,
         val group: String?,
         val ids: LongArray,
         val noPlaylists: Boolean,
@@ -393,7 +423,19 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
         val items = ArrayList<Chip>()
         content.playlist?.let { items += Chip.OnlyPlaylist(it.name) }
         if (content.groups.size > 1 || content.playlist != null) items += Chip.All
-        if (content.groups.size > 1) content.groups.mapTo(items) { Chip.Group(it) }
+        val names = content.groups.map { it.name }
+        when {
+            names.size > MAX_CHIPS -> {
+                // Too many for a row: only the first ones, the chosen one and a button for the whole list.
+                items.add(0, Chip.Browse(names.size))
+                val first = names.take(FIRST_CHIPS)
+                val ahead = content.group?.takeIf { it == pickedGroup || it !in first }
+                ahead?.let { items += Chip.Group(it) }
+                first.filter { it != ahead }.mapTo(items) { Chip.Group(it) }
+            }
+            names.size > 1 -> names.mapTo(items) { Chip.Group(it) }
+        }
+        categories = content.groups
         ui.chips.isVisible = items.isNotEmpty()
         chips.submit(items, content.group?.let { Chip.Group(it) } ?: Chip.All)
     }
@@ -417,16 +459,57 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
                 playlistId = null
                 group = null
             }
+            is Chip.Browse -> return showCategories()
             is Chip.All -> group = null
-            is Chip.Group -> group = chip.name
+            is Chip.Group -> if (group != chip.name) {
+                group = chip.name
+                pickedGroup = null
+            }
         }
         reload(toTop = true)
+    }
+
+    private fun showCategories() {
+        if (sheet != null) return
+        hideKeyboard()
+        val numbers = NumberFormat.getInstance(textLocale())
+        val choices = categories.map {
+            Choice(it.name, categoryName(this, it.name), numbers.format(it.count), checked = it.name == group)
+        }
+        // Those without a category, at the end.
+        val (named, unnamed) = choices.partition { it.id.isNotEmpty() }
+        show(PickerSheet(this, R.string.categories, R.string.search_categories, named.sortedByName(this) + unnamed) {
+            group = it.id
+            pickedGroup = it.id
+            ui.chips.scrollToPosition(0)
+            reload(toTop = true)
+        })
+    }
+
+    private fun show(dialog: BottomSheetDialog) {
+        hideKeyboardAtStart(dialog)
+        dialog.setOnDismissListener { sheet = null }
+        sheet = dialog
+        dialog.show()
+    }
+
+    /** On old Android versions the keyboard would open by itself and cover the content. */
+    private fun hideKeyboardAtStart(dialog: BottomSheetDialog) = dialog.window?.run {
+        val adjust = attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
     }
 
     private fun play(channel: Channel) {
         hideKeyboard()
         Repo.queue = channels.ids
-        startActivity(Intent(this, PlayerActivity::class.java).putExtra(PlayerActivity.EXTRA_ID, channel.id))
+        openPlayer(Intent().putExtra(PlayerActivity.EXTRA_ID, channel.id))
+    }
+
+    /** If the mini player is in use, the player is below this screen and comes back as it was. */
+    private fun openPlayer(extras: Intent) {
+        val intent = Intent(this, PlayerActivity::class.java).putExtras(extras)
+        if (MiniPlayer.source != null) intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        startActivity(intent, withoutAnimation(this))
     }
 
     private fun toggleFavorite(channel: Channel) {
@@ -564,29 +647,46 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
         Repo.load({ db -> db.playlists().mapNotNull { it.url } }) { added ->
             for (suggestion in SUGGESTIONS) {
                 val row = ItemSuggestionBinding.inflate(layoutInflater, form.suggestions, true)
-                row.title.text = suggestion.name
-                if (suggestion.url in added) {
+                row.title.text = suggestion.title?.let(::getString) ?: suggestion.name
+                row.detail.setText(suggestion.text)
+                fun add(name: String, url: String) {
+                    hideKeyboard(form.root)
+                    Repo.importUrl(form.name.text.toString().trim().ifEmpty { name }, url)
+                    dialog.dismiss()
+                }
+                if (suggestion.countries.isNotEmpty()) {
+                    row.icon.setImageResource(R.drawable.ic_list)
+                    row.root.setOnClickListener {
+                        hideKeyboard(form.root)
+                        pickCountry(suggestion, added) { name, url -> add(name, url) }
+                    }
+                } else if (suggestion.url("") in added) {
                     row.detail.setText(R.string.suggestion_added)
                     row.icon.setImageResource(R.drawable.ic_check)
                     row.root.isFocusable = false
                 } else {
-                    row.detail.setText(suggestion.text)
-                    row.root.setOnClickListener {
-                        hideKeyboard(form.root)
-                        Repo.importUrl(form.name.text.toString().trim().ifEmpty { suggestion.name }, suggestion.url)
-                        dialog.dismiss()
-                    }
+                    row.root.setOnClickListener { add(suggestion.name, suggestion.url("")) }
                 }
             }
         }
-        // On old Android versions the keyboard would open by itself and cover the recommended playlists.
-        dialog.window?.run {
-            val adjust = attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-            setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN)
+        show(dialog)
+    }
+
+    /** The countries appear over the sheet, which stays there in case none is chosen. */
+    private fun pickCountry(suggestion: Suggestion, added: List<String>, onChoose: (String, String) -> Unit) {
+        if (countrySheet != null) return
+        val choices = suggestion.countries.map { code ->
+            val isAdded = suggestion.url(code) in added
+            val detail = if (isAdded) getString(R.string.suggestion_added) else ""
+            Choice(code, countryName(this, code), detail, checked = isAdded, enabled = !isAdded)
+        }.sortedByName(this)
+        val picker = PickerSheet(this, R.string.choose_country, R.string.search_countries, choices) {
+            onChoose("${suggestion.name} · ${it.name}", suggestion.url(it.id))
         }
-        dialog.setOnDismissListener { sheet = null }
-        sheet = dialog
-        dialog.show()
+        hideKeyboardAtStart(picker)
+        picker.setOnDismissListener { countrySheet = null }
+        countrySheet = picker
+        picker.show()
     }
 
     /** Adds http:// if missing. Returns null if it does not look like a web address. */
@@ -681,5 +781,9 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
     companion object {
         /** Open on the favorites, whatever the start tab is. */
         const val EXTRA_FAVORITES = "favorites"
+
+        /** Categories that fit in the row; if there are more, it only shows the first ones. */
+        private const val MAX_CHIPS = 12
+        private const val FIRST_CHIPS = 8
     }
 }

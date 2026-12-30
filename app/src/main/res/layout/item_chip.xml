@@ -5,6 +5,7 @@
     android:layout_marginHorizontal="4dp"
     android:layout_marginVertical="12dp"
     android:background="@drawable/bg_chip"
+    android:drawablePadding="8dp"
     android:ellipsize="end"
     android:focusable="true"
     android:gravity="center"

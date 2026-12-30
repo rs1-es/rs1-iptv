@@ -123,7 +123,8 @@ object M3uParser {
         if (comma < 0) comma = text.lastIndexOf(',') // unclosed quotes
 
         val attributes = if (comma >= 0) text.substring(0, comma) else text
-        val title = if (comma >= 0) text.substring(comma + 1).trim() else ""
+        // The original format is "artist - title": radio playlists often leave the artist empty.
+        val title = if (comma >= 0) text.substring(comma + 1).trim().removePrefix("- ").trim() else ""
         return Info(
             name = title.ifEmpty { attribute(attributes, "tvg-name") },
             group = attribute(attributes, "group-title"),

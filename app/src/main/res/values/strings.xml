@@ -14,6 +14,8 @@
     <string name="clear_search">Clear search</string>
     <string name="all">All</string>
     <string name="no_group">No category</string>
+    <string name="categories">Categories</string>
+    <string name="search_categories">Search categories</string>
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
     <string name="empty_start_title">No channels yet</string>
@@ -73,7 +75,6 @@
     <string name="aspect_zoom">Zoom</string>
     <string name="aspect_fill">Stretch</string>
     <string name="aspect">Picture format</string>
-    <string name="levels">Brightness and volume</string>
     <string name="brightness">Brightness</string>
     <string name="volume">Volume</string>
     <string name="fullscreen">Full screen</string>
@@ -111,6 +112,11 @@
     <string name="subtitles_chosen">Only when I choose them</string>
     <string name="subtitles_always">Whenever available</string>
     <string name="settings_subtitles_text">If there are several, those in the language of the app are preferred.</string>
+    <string name="settings_background">Background playback</string>
+    <string name="background_off">Off</string>
+    <string name="background_radio">Radio only</string>
+    <string name="background_all">All channels</string>
+    <string name="settings_background_text">The sound goes on when you leave the app or turn off the screen, with controls in the notification.</string>
     <string name="settings_general">General</string>
     <string name="settings_start">Start tab</string>
     <string name="widget_name">Favorite channels</string>
@@ -151,6 +157,14 @@
     <string name="suggestions">Recommended playlists</string>
     <string name="suggestion_free_tv">Free channels from around the world, about 2,000</string>
     <string name="suggestion_iptv_org">The largest public collection, over 10,000 channels</string>
+    <string name="suggestion_radio_streams">Selected radio stations from around the world, about 500</string>
+    <string name="suggestion_radio_world">The 1,000 most popular radio stations in the world</string>
+    <string name="suggestion_tv_country">TV channels by country</string>
+    <string name="suggestion_tv_country_text">Choose your country or any other (iptv-org)</string>
+    <string name="suggestion_radio_country">Radio stations by country</string>
+    <string name="suggestion_radio_country_text">Choose your country or any other (Radio Browser)</string>
+    <string name="choose_country">Choose a country</string>
+    <string name="search_countries">Search countries</string>
     <string name="suggestion_added">Already added</string>
     <string name="settings_donate">Support the project</string>
     <string name="donate">Donate</string>

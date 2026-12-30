@@ -22,6 +22,7 @@ object Backup {
     class Preferences(
         val quality: Int,
         val subtitles: Boolean,
+        val background: String,
         val language: String,
         val startInFavorites: Boolean,
         val theme: String,
@@ -38,6 +39,7 @@ object Backup {
             json.name("settings").beginObject()
             json.name("quality").value(preferences.quality)
             json.name("subtitles").value(preferences.subtitles)
+            json.name("background").value(preferences.background)
             json.name("language").value(preferences.language)
             json.name("startInFavorites").value(preferences.startInFavorites)
             json.name("theme").value(preferences.theme)
@@ -95,6 +97,7 @@ object Backup {
         var language = ""
         // These are missing in backups made before the settings existed.
         var subtitles = false
+        var background = ""
         var startInFavorites = false
         var theme = ""
         var complete = false
@@ -106,6 +109,7 @@ object Backup {
                     when (it) {
                         "quality" -> quality = nextInt()
                         "subtitles" -> subtitles = nextBoolean()
+                        "background" -> background = nextString()
                         "language" -> language = nextString()
                         "startInFavorites" -> startInFavorites = nextBoolean()
                         "theme" -> theme = nextString()
@@ -124,6 +128,7 @@ object Backup {
         return Preferences(
             quality.takeIf { it in Settings.QUALITIES } ?: 0,
             subtitles,
+            background,
             language.takeIf { it in Settings.LANGUAGES }.orEmpty(),
             startInFavorites,
             theme,

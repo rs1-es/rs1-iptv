@@ -318,11 +318,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 4) {
     )
 
     /** Categories in the order in which they appear in the playlist. */
-    fun groups(playlistId: Long?): List<String> {
+    fun groups(playlistId: Long?): List<Category> {
+        // The copies of a channel count as one, as in channelIds.
+        val count = if (playlistId == null) "COUNT(DISTINCT CASE WHEN twin != 0 THEN twin ELSE -id END)" else "COUNT(*)"
         val where = if (playlistId == null) "" else "WHERE playlist_id = $playlistId"
         return readableDatabase.rawQuery(
-            "SELECT grp FROM channels $where GROUP BY grp ORDER BY MIN(id)", null
-        ).map { it.getString(0) }
+            "SELECT grp, $count FROM channels $where GROUP BY grp ORDER BY MIN(id)", null
+        ).map { Category(it.getString(0), it.getInt(1)) }
     }
 
     /** Condition for a channel and its copies. */

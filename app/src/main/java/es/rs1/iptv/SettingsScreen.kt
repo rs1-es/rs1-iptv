@@ -35,6 +35,19 @@ class SettingsScreen(
             { activity.getString(if (it) R.string.subtitles_always else R.string.subtitles_chosen) },
             R.string.settings_subtitles_text
         )
+        choice(
+            R.string.settings_background, Settings.BACKGROUNDS, { Settings.background }, { Settings.background = it },
+            {
+                activity.getString(
+                    when (it) {
+                        Settings.BACKGROUND_RADIO -> R.string.background_radio
+                        Settings.BACKGROUND_ALL -> R.string.background_all
+                        else -> R.string.background_off
+                    }
+                )
+            },
+            R.string.settings_background_text
+        )
         header(R.string.settings_general)
         choice(
             R.string.settings_start, listOf(false, true),

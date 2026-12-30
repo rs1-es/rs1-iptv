@@ -20,6 +20,11 @@ object Settings {
     /** To add a language: its `values-xx` folder, this code, `locales_config.xml` and `localeFilters`. */
     val LANGUAGES = listOf("en", "es", "fr")
 
+    const val BACKGROUND_OFF = "off"
+    const val BACKGROUND_RADIO = "radio"
+    const val BACKGROUND_ALL = "all"
+    val BACKGROUNDS = listOf(BACKGROUND_OFF, BACKGROUND_RADIO, BACKGROUND_ALL)
+
     const val THEME_SYSTEM = "system"
     const val THEME_LIGHT = "light"
     const val THEME_DARK = "dark"
@@ -80,6 +85,11 @@ object Settings {
     var subtitles: Boolean
         get() = prefs.getBoolean("subtitles", false)
         set(value) = prefs.edit { putBoolean("subtitles", value) }
+
+    /** What goes on playing, without picture, when leaving the player or turning off the screen. */
+    var background: String
+        get() = prefs.getString("background", null)?.takeIf { it in BACKGROUNDS } ?: BACKGROUND_OFF
+        set(value) = prefs.edit { putString("background", value) }
 
     /** The app opens on the favorites instead of on all the channels. */
     var startInFavorites: Boolean
