@@ -120,7 +120,7 @@
     <string name="backup_invalid">No se pudo recuperar: el archivo no es una copia válida de esta app. No se ha cambiado nada.</string>
     <string name="settings_about">Acerca de</string>
     <string name="about_author">Autor</string>
-    <string name="about_web">Web</string>
+    <string name="about_source">Código fuente</string>
     <string name="about_contact">Contacto</string>
     <string name="about_version">Versión</string>
     <string name="no_app">No hay ninguna app para abrirlo</string>

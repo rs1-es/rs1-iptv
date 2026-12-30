@@ -120,7 +120,7 @@
     <string name="backup_invalid">Restauration impossible : le fichier n’est pas une sauvegarde valide de cette application. Rien n’a été modifié.</string>
     <string name="settings_about">À propos</string>
     <string name="about_author">Auteur</string>
-    <string name="about_web">Site web</string>
+    <string name="about_source">Code source</string>
     <string name="about_contact">Contact</string>
     <string name="about_version">Version</string>
     <string name="no_app">Aucune application ne peut ouvrir cet élément</string>

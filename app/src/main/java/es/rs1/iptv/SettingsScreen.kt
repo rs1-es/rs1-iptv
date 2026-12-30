@@ -51,10 +51,10 @@ class SettingsScreen(
         row(R.string.backup_export, activity.getString(R.string.backup_export_text), onExport)
         row(R.string.backup_import, activity.getString(R.string.backup_import_text), onImport)
         header(R.string.settings_donate)
-        row(R.string.donate, activity.getString(R.string.donate_text)) { open(Intent.ACTION_VIEW, "https://$WEB/donate") }
+        row(R.string.donate, activity.getString(R.string.donate_text)) { open(Intent.ACTION_VIEW, DONATE) }
         header(R.string.settings_about)
         row(R.string.about_author, AUTHOR, null)
-        row(R.string.about_web, WEB) { open(Intent.ACTION_VIEW, "https://$WEB") }
+        row(R.string.about_source, REPOSITORY) { open(Intent.ACTION_VIEW, "https://$REPOSITORY") }
         row(R.string.about_contact, EMAIL) {
             val subject = Uri.encode("${activity.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME}")
             open(Intent.ACTION_SENDTO, "mailto:$EMAIL?subject=$subject")
@@ -116,7 +116,8 @@ class SettingsScreen(
 
     private companion object {
         const val AUTHOR = "Ricardo (RS1)"
-        const val WEB = "rs1.es"
+        const val DONATE = "https://rs1.es/donate/"
+        const val REPOSITORY = "github.com/rs1-es/rs1-iptv"
         const val EMAIL = "admin@rs1.es"
     }
 }

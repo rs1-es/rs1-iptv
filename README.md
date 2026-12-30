@@ -105,7 +105,7 @@ This app was designed and developed with the help of artificial intelligence, sp
 
 ## Support
 
-If you find the app useful, you can [make a donation](https://rs1.es/donate).
+If you find the app useful, you can [make a donation](https://rs1.es/donate/).
 
 ## License
 
