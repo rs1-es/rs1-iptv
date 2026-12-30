@@ -19,7 +19,7 @@ object Backup {
     private const val VERSION = 1
     private const val BUFFER = 64 * 1024
 
-    class Preferences(val quality: Int, val language: String, val startInFavorites: Boolean)
+    class Preferences(val quality: Int, val language: String, val startInFavorites: Boolean, val theme: String)
 
     /** The file is not a backup of this app, or it comes from a later version. */
     class InvalidException : IOException()
@@ -33,6 +33,7 @@ object Backup {
             json.name("quality").value(preferences.quality)
             json.name("language").value(preferences.language)
             json.name("startInFavorites").value(preferences.startInFavorites)
+            json.name("theme").value(preferences.theme)
             json.endObject()
             json.name("playlists").beginArray()
             for (playlist in db.playlists()) {
@@ -61,6 +62,8 @@ object Backup {
         text("logo", channel.logo)
         text("userAgent", channel.userAgent)
         text("referer", channel.referer)
+        text("type", channel.type)
+        text("drm", channel.drm)
         if (channel.fav) name("favorite").value(channel.favOrder)
         endObject()
     }
@@ -83,7 +86,9 @@ object Backup {
         var version = 0
         var quality = 0
         var language = ""
-        var startInFavorites = false // missing in backups made before this setting existed
+        // These two are missing in backups made before the settings existed.
+        var startInFavorites = false
+        var theme = ""
         var complete = false
         json.fields { field ->
             when (field) {
@@ -94,6 +99,7 @@ object Backup {
                         "quality" -> quality = nextInt()
                         "language" -> language = nextString()
                         "startInFavorites" -> startInFavorites = nextBoolean()
+                        "theme" -> theme = nextString()
                         else -> skipValue()
                     }
                 }
@@ -110,6 +116,7 @@ object Backup {
             quality.takeIf { it in Settings.QUALITIES } ?: 0,
             language.takeIf { it in Settings.LANGUAGES }.orEmpty(),
             startInFavorites,
+            theme,
         )
     }
 
@@ -144,7 +151,10 @@ object Backup {
         fun text(name: String) = values[name].orEmpty()
         if (text("url").isEmpty()) throw InvalidException()
         restore.channel(
-            M3uEntry(text("name"), text("url"), text("group"), text("logo"), text("userAgent"), text("referer")),
+            M3uEntry(
+                text("name"), text("url"), text("group"), text("logo"),
+                text("userAgent"), text("referer"), text("type"), text("drm")
+            ),
             favorite
         )
     }

@@ -1,7 +1,7 @@
 # RS1 IPTV
 
 A lightweight Android app to watch IPTV channels from M3U playlists. It works from Android 5.0
-(API 21), so it also suits old devices, and the APK takes about 2.2 MB.
+(API 21), so it also suits old devices, and the APK takes about 2.4 MB.
 
 The app does not include any channels: you add your own playlists. It also suggests a couple of
 well-known public ones, which are maintained by third parties.
@@ -16,13 +16,19 @@ well-known public ones, which are maintained by third parties.
 
 - Import M3U playlists from a web address or a file (`.m3u8` and gzip-compressed ones too).
 - Search channels by name, ignoring case and accents, and filter them by category or playlist.
+- Channels that are in several playlists with the same URL are shown only once.
 - Favorites, which survive playlist updates and can be sorted by hand. The app can start on them, and
   a home screen widget opens them directly.
-- Playback of HLS, DASH, RTSP and MPEG-TS, with a choice of quality, audio track and subtitles
-  when the channel offers them, and a default resolution.
+- Playback of HLS, DASH, Smooth Streaming, RTMP, RTSP and MPEG-TS, with a choice of quality, audio
+  track and subtitles when the channel offers them, and a default resolution.
+- Protected channels (ClearKey, Widevine and PlayReady) whose playlist includes their license, with
+  the same `#KODIPROP` lines that Kodi uses.
+- Brightness and volume controls in the player, also by sliding a finger up or down over the video:
+  on the left half for the brightness, on the right half for the volume.
 - In portrait, the video stays on top with the channel details and the list below; in landscape,
   it fills the screen.
 - Automatic reconnection when a live stream drops.
+- Light and dark theme, which can follow that of the device (Android 10 or later).
 - Backup of playlists, favorites and settings to a file.
 - English, Spanish and French interface.
 - No ads and no tracking. It only asks for network permissions.
@@ -66,11 +72,13 @@ Sources are in `app/src/main/java/es/rs1/iptv/`:
 | `Repo.kt` | Downloads, imports and backups in the background |
 | `MainActivity.kt`, `Adapters.kt` | Main screen |
 | `PlayerActivity.kt` | Player (Media3 ExoPlayer) |
+| `Drm.kt` | Licenses of protected channels |
+| `Levels.kt` | Brightness and volume of the player |
 | `FavoritesWidget.kt` | Home screen widget with the favorites |
 | `Links.kt` | Recognizes links to video platforms, which are opened outside the app |
 | `RotationWatcher.kt` | Full screen button and rotation |
 | `Suggestions.kt` | Public playlists suggested when adding one |
-| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, start tab, language, widget, backup and about |
+| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, start tab, theme, language, widget, backup and about |
 | `Backup.kt` | Backup format (compressed JSON) |
 | `LogoLoader.kt` | Loading and caching of channel logos |
 | `Tls.kt` | Current root certificates for old Android versions |
@@ -88,7 +96,9 @@ The icon is in `logo/` (SVG and 512 px PNG).
 
 ## Limitations
 
-- It does not play channels with DRM.
+- Protected channels only play if the playlist includes a license that works. Widevine and PlayReady
+  also depend on the device: many do not support PlayReady.
+- SRT streams are not supported.
 - Channels that are pages of YouTube, Twitch or another video platform are not played in the app: it
   offers to open them in their own app or in the browser.
 - Video and audio are decoded by the device: if it does not support a format (for example HEVC or

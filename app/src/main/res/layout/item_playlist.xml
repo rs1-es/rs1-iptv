@@ -16,7 +16,7 @@
         android:id="@+id/icon"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:background="@drawable/bg_logo"
+        android:background="@drawable/bg_icon"
         android:importantForAccessibility="no"
         android:scaleType="center"
         android:src="@drawable/ic_list"

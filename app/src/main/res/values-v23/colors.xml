@@ -1,0 +1,3 @@
+<resources>
+    <color name="status_bar">@color/bg</color>
+</resources>

@@ -8,15 +8,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.accessibility.CaptioningManager
 import android.widget.FrameLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -24,6 +27,8 @@ import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -52,19 +57,37 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.drm.DrmSessionManager
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import es.rs1.iptv.databinding.ActivityPlayerBinding
+import es.rs1.iptv.databinding.ItemLevelBinding
+import es.rs1.iptv.databinding.PlayerLowerBinding
 import java.text.NumberFormat
 import java.util.Formatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(UnstableApi::class)
 class PlayerActivity : AppCompatActivity(), Player.Listener {
+    /** What goes over the video, always with the dark theme. */
     private lateinit var ui: ActivityPlayerBinding
+
+    /** What goes below it in portrait, with the theme of the app. */
+    private lateinit var below: PlayerLowerBinding
+    private val dark: Context by lazy {
+        ContextThemeWrapper(this, R.style.Theme_Iptv_Player).apply {
+            applyOverrideConfiguration(Configuration(this@PlayerActivity.resources.configuration).apply {
+                uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or Configuration.UI_MODE_NIGHT_YES
+            })
+        }
+    }
+
+    /** Theme for the views that move between both parts. */
+    private val look get() = if (portrait) this else dark
     private var player: ExoPlayer? = null
     private val http = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
@@ -78,7 +101,9 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private var trackParameters: TrackSelectionParameters? = null
     private var resumeAt = C.TIME_UNSET
     private var retries = 0
-    private var forceHls = false
+
+    /** Format to try when the address does not reveal it and the first attempt failed. */
+    private var guessedType: String? = null
     private var warnedAudio = false
     private var seeking = false
 
@@ -92,15 +117,17 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private var fullscreenUpright = false
     private val rotation by lazy { RotationWatcher(this) }
 
-    private enum class Panel { QUALITY, AUDIO, SUBTITLES }
+    private enum class Panel { QUALITY, AUDIO, SUBTITLES, LEVELS }
     private var panel: Panel? = null
     private var controlsBeforePanel = false
+    private val levels by lazy { Levels(this) }
 
     private val handler = Repo.main
     private val hideControls = Runnable {
         // When paused, at the end of a video or with an error message they stay visible.
         if (panel == null && !ui.error.isVisible && isActive()) showControls(false)
     }
+    private val hideLevel = Runnable { ui.level.isVisible = false }
     private val reconnect = Runnable {
         player?.run {
             if (!isVod()) seekToDefaultPosition()
@@ -117,8 +144,12 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         channelId = savedInstanceState?.getLong(EXTRA_ID) ?: intent.getLongExtra(EXTRA_ID, 0)
-        ui = ActivityPlayerBinding.inflate(layoutInflater)
+        // The theme stays the same while watching: changing it would interrupt the video.
+        delegate.localNightMode = if (isNight()) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        ui = ActivityPlayerBinding.inflate(layoutInflater.cloneInContext(dark))
+        below = PlayerLowerBinding.inflate(layoutInflater, ui.root, true)
         setContentView(ui.root)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         ui.root.keepScreenOn = true
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -134,16 +165,17 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.playerBox.setOnClickListener {
             if (panel != null) closePanel() else showControls(!ui.controls.isVisible)
         }
+        levels.attach(ui.playerBox, { panel == null }, ::showLevel)
         ui.playerBox.isFocusable = false // Android would make it focusable again when making it clickable
         ui.back.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         ui.fullscreen.setOnClickListener { toggleFullscreen() }
         channels = ChannelAdapter(Repo.db, Repo.logos, { if (it.id != channelId) open(it.id) }, ::toggleFavorite)
-        ui.channels.layoutManager = LinearLayoutManager(this)
-        ui.channels.setHasFixedSize(true)
-        (ui.channels.itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
-        ui.channels.adapter = channels
+        below.channels.layoutManager = LinearLayoutManager(this)
+        below.channels.setHasFixedSize(true)
+        (below.channels.itemAnimator as SimpleItemAnimator).supportsChangeAnimations = false
+        below.channels.adapter = channels
         // Its height changes when rotating or when the bars appear, and the current channel could end up hidden.
-        ui.channels.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+        below.channels.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
             if (bottom - top != oldBottom - oldTop) view.post { revealCurrent() }
         }
         ui.fav.setOnClickListener { channel?.let(::toggleFavorite) }
@@ -154,8 +186,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         ui.audio.setOnClickListener { openPanel(Panel.AUDIO) }
         ui.subs.setOnClickListener { openPanel(Panel.SUBTITLES) }
         ui.aspect.setOnClickListener { nextAspect() }
+        ui.levels.isVisible = levels.kinds.isNotEmpty()
+        ui.levels.setOnClickListener { openPanel(Panel.LEVELS) }
         ui.panelClose.setOnClickListener { closePanel() }
-        ui.url.setOnClickListener { showUrl() }
+        below.url.setOnClickListener { showUrl() }
         ui.retry.setOnClickListener { play() }
         ui.openApp.setOnClickListener { openOutside(browser = false) }
         ui.openBrowser.setOnClickListener { openOutside(browser = true) }
@@ -215,6 +249,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         handler.removeCallbacks(tick)
         handler.removeCallbacks(reconnect)
         handler.removeCallbacks(hideControls)
+        hideLevel.run()
         player?.let {
             trackParameters = it.trackSelectionParameters
             resumeAt = if (isVod()) it.currentPosition else C.TIME_UNSET
@@ -242,20 +277,20 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         val density = resources.displayMetrics.density
         portrait = config.orientation == Configuration.ORIENTATION_PORTRAIT && !fullscreenUpright
 
-        ui.titleBox.moveTo(if (portrait) ui.infoTitleSlot else ui.titleSlot)
-        ui.options.moveTo(if (portrait) ui.infoOptionsSlot else ui.optionsSlot)
+        ui.titleBox.moveTo(if (portrait) below.infoTitleSlot else ui.titleSlot)
+        ui.options.moveTo(if (portrait) below.infoOptionsSlot else ui.optionsSlot)
         ui.optionsRow.gravity = if (portrait) Gravity.START else Gravity.END
         // In portrait the progress bar takes the space left by the buttons.
         ui.seekRow.moveTo(if (portrait) ui.optionsSlot else ui.seekSlot)
         ui.panel.moveTo(
-            if (portrait) ui.lower else ui.playerBox,
+            if (portrait) below.root else ui.playerBox,
             FrameLayout.LayoutParams(
                 if (portrait) MATCH_PARENT else (320 * density).toInt(), MATCH_PARENT, Gravity.END
             )
         )
-        ui.panel.setBackgroundResource(if (portrait) R.color.surface else R.drawable.bg_panel)
+        applyLook()
 
-        ui.lower.isVisible = portrait
+        below.root.isVisible = portrait
         ui.playerBox.updateLayoutParams {
             height = if (portrait) {
                 minOf(config.screenWidthDp * 9 / 16, config.screenHeightDp / 2).times(density).toInt()
@@ -282,6 +317,32 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         updateProgress()
     }
 
+    /** Gives the views that change place the colors of where they are. */
+    private fun applyLook() {
+        val look = look
+        fun color(id: Int) = ContextCompat.getColor(look, id)
+        fun drawable(id: Int) = ContextCompat.getDrawable(look, id)
+        ui.name.setTextColor(color(R.color.text))
+        ui.group.setTextColor(color(R.color.text_dim))
+        ui.fav.background = drawable(R.drawable.bg_round_button)
+        ui.fav.setImageDrawable(null) // so that it is loaded again with the new color
+        showFavorite(ui.fav, channel?.fav == true, R.color.text, look)
+        for ((button, icon) in arrayOf(
+            ui.quality to R.drawable.ic_quality, ui.audio to R.drawable.ic_audio, ui.subs to R.drawable.ic_subtitles,
+            ui.aspect to R.drawable.ic_aspect, ui.levels to R.drawable.ic_brightness,
+        )) {
+            button.background = drawable(R.drawable.bg_pill)
+            button.setTextColor(color(R.color.text))
+            val end = if (button === ui.levels) drawable(R.drawable.ic_volume) else null
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(icon), null, end, null)
+        }
+        ui.panel.background = drawable(if (portrait) R.color.surface else R.drawable.bg_panel)
+        ui.panelTitle.setTextColor(color(R.color.text))
+        ui.panelClose.background = drawable(R.drawable.bg_round_button)
+        ui.panelClose.setImageDrawable(drawable(R.drawable.ic_close))
+        panel?.let(::fillPanel)
+    }
+
     private fun View.moveTo(slot: ViewGroup, params: ViewGroup.LayoutParams = layoutParams) {
         if (parent !== slot) {
             (parent as ViewGroup).removeView(this)
@@ -301,7 +362,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             ui.root.setPadding(bars.left, bars.top, bars.right, 0)
             ui.topBar.updatePadding(left = edge / 4, top = 0, right = edge / 4)
             ui.bottomBar.updatePadding(left = edge * 3 / 4, right = edge / 4, bottom = 0)
-            ui.lower.updatePadding(bottom = bars.bottom)
+            below.root.updatePadding(bottom = bars.bottom)
             ui.panel.updatePadding(right = edge / 2)
         } else {
             // The bars are ignored because they are hidden: only the cutouts matter.
@@ -328,18 +389,24 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     /** Scrolls the list to the current channel if it is not visible. */
     private fun revealCurrent() {
         val index = channels.ids.indexOf(channelId)
-        val list = ui.channels.layoutManager as LinearLayoutManager
+        val list = below.channels.layoutManager as LinearLayoutManager
         val first = list.findFirstCompletelyVisibleItemPosition()
         if (index >= 0 && (first < 0 || index !in first..list.findLastCompletelyVisibleItemPosition())) {
             list.scrollToPositionWithOffset(index, 0)
         }
     }
 
+    @Suppress("DEPRECATION") // without effect since Android 15, where it is not needed
     private fun applySystemBars() {
+        // Up to Android 7.1 the navigation icons are always white.
+        if (Build.VERSION.SDK_INT < 26) {
+            window.navigationBarColor =
+                ContextCompat.getColor(this, if (portrait && !isNight()) R.color.nav_bar else R.color.transparent)
+        }
         WindowInsetsControllerCompat(window, ui.root).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            isAppearanceLightNavigationBars = portrait && !isNight()
             if (portrait) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
         }
     }
@@ -356,6 +423,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             .build()
         val sources = DefaultMediaSourceFactory(this)
             .setDataSourceFactory(DefaultDataSource.Factory(this, http))
+            .setDrmSessionManagerProvider {
+                val drm = channel?.drm.orEmpty()
+                if (drm.isEmpty()) DrmSessionManager.DRM_UNSUPPORTED else Drm.sessionManager(drm, http)
+            }
         val created = ExoPlayer.Builder(this, DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .setMediaSourceFactory(sources)
             .setLoadControl(loadControl)
@@ -368,11 +439,19 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
-        trackParameters?.let { created.trackSelectionParameters = it }
+        created.trackSelectionParameters = trackParameters ?: created.trackSelectionParameters.buildUpon()
+            .setIgnoredTextSelectionFlags(if (captionsWanted()) 0 else C.SELECTION_FLAG_DEFAULT)
+            .build()
         created.addListener(this)
         created.setVideoSurfaceView(ui.surface)
         player = created
     }
+
+    /**
+     * Many channels mark their subtitles as shown by default, and the player would turn them on by
+     * itself. That is left to the user, unless they have captions turned on for the whole device.
+     */
+    private fun captionsWanted() = getSystemService<CaptioningManager>()?.isEnabled == true
 
     /** Opened from the widget: the channels to switch between are the favorites. */
     private fun fromFavorites() = intent.getBooleanExtra(EXTRA_FAVORITES, false)
@@ -398,7 +477,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             channel = loaded
             coverVideo()
             resumeAt = C.TIME_UNSET
-            forceHls = false
+            guessedType = null
             warnedAudio = false
             // The quality and the tracks chosen by hand belong to each channel.
             player?.run {
@@ -407,9 +486,9 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             }
             ui.name.text = loaded.name
             ui.group.text = listOf(loaded.group, playlist?.name.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-            ui.url.text = loaded.url
+            below.url.text = loaded.url
             showQueue()
-            showFavorite(ui.fav, loaded.fav, R.color.text)
+            showFavorite(ui.fav, loaded.fav, R.color.text, look)
             play()
         }
     }
@@ -436,11 +515,28 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         http.setDefaultRequestProperties(
             if (channel.referer.isEmpty()) emptyMap() else mapOf("Referer" to channel.referer)
         )
-        val item = MediaItem.Builder().setUri(channel.url)
-        if (forceHls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        if (channel.url.startsWith("rtmp", ignoreCase = true) && !loadRtmp()) {
+            return showError(getString(R.string.play_err_format))
+        }
+        val item = MediaItem.Builder().setUri(channel.url).setMimeType(
+            guessedType ?: when (channel.type) {
+                "mpd" -> MimeTypes.APPLICATION_MPD
+                "hls" -> MimeTypes.APPLICATION_M3U8
+                "ism" -> MimeTypes.APPLICATION_SS
+                else -> null
+            }
+        )
         player.setMediaItem(item.build(), resumeAt)
         player.prepare()
         player.play()
+    }
+
+    /** Checks that the native library works on this device: if it failed later, the app would close. */
+    private fun loadRtmp(): Boolean = try {
+        System.loadLibrary("rtmp-jni")
+        true
+    } catch (_: UnsatisfiedLinkError) {
+        false
     }
 
     private fun zap(step: Int) {
@@ -524,7 +620,16 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     override fun onTracksChanged(tracks: Tracks) {
         updateButtons()
-        panel?.let { fillPanel(it) }
+        panel?.takeIf { it != Panel.LEVELS }?.let(::fillPanel) // a slider may be in use
+        // Without any track to play there is no error: the screen would stay black.
+        val groups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO || it.type == C.TRACK_TYPE_AUDIO }
+        if (groups.isNotEmpty() && groups.none { it.isSelected }) {
+            val protected = groups.any { group ->
+                (0 until group.length).any { group.getTrackSupport(it) == C.FORMAT_UNSUPPORTED_DRM }
+            }
+            player?.stop()
+            return showError(getString(if (protected) R.string.play_err_drm else R.string.play_err_format))
+        }
         if (!warnedAudio && tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) {
             warnedAudio = true
             Toast.makeText(this, R.string.audio_unsupported, Toast.LENGTH_LONG).show()
@@ -540,8 +645,14 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
                 player.prepare()
             }
             // Many IPTV addresses are HLS even if they do not end in .m3u8.
-            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && !forceHls -> {
-                forceHls = true
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED && guessedType == null -> {
+                guessedType = MimeTypes.APPLICATION_M3U8
+                start(player)
+            }
+            // And some are DASH.
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED &&
+                guessedType == MimeTypes.APPLICATION_M3U8 -> {
+                guessedType = MimeTypes.APPLICATION_MPD
                 start(player)
             }
             error.errorCode in 2000..2999 && (status == null || status >= 500) -> retryOr { showError(error) }
@@ -567,11 +678,16 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             error == null || error.errorCode in 2000..2999 -> getString(R.string.play_err_network)
             notVideo -> getString(R.string.play_err_content)
             error.errorCode in 4000..4999 -> getString(R.string.play_err_format)
+            error.errorCode in 6000..6999 -> getString(R.string.play_err_drm)
             else -> getString(R.string.play_err_generic)
         }
+        showError(text, notVideo && channel?.let { mayBePage(it.url) } == true)
+    }
+
+    private fun showError(text: String, browser: Boolean = false) {
         ui.retry.isVisible = true
         ui.openApp.isVisible = false
-        ui.openBrowser.isVisible = notVideo && channel?.let { mayBePage(it.url) } == true
+        ui.openBrowser.isVisible = browser
         showMessage(getString(R.string.play_error_title), text)
         ui.retry.requestFocus()
     }
@@ -620,9 +736,9 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     /** Works both for the current channel and for any other in the list. */
     private fun toggleFavorite(target: Channel) {
         val changed = target.copy(fav = !target.fav)
-        if (changed.id == channelId) {
-            channel = changed
-            showFavorite(ui.fav, changed.fav, R.color.text)
+        channel?.takeIf { it.url == changed.url }?.let {
+            channel = it.copy(fav = changed.fav)
+            showFavorite(ui.fav, changed.fav, R.color.text, look)
         }
         channels.update(changed)
         Repo.setFavorite(changed.id, changed.fav) { channels.update(changed) }
@@ -633,11 +749,11 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         if (channels.ids !== Repo.queue) channels.submit(Repo.queue)
         channels.currentId = channelId
         val format = NumberFormat.getInstance(textLocale())
-        ui.place.text = getString(
+        below.place.text = getString(
             R.string.place,
             format.format(channels.ids.indexOf(channelId) + 1), format.format(channels.ids.size)
         )
-        ui.channels.post { revealCurrent() }
+        below.channels.post { revealCurrent() }
     }
 
     private fun showUrl() {
@@ -678,7 +794,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
                 .takeIf { it.isNotEmpty() }?.let { parts += it }
         }
         val text = parts.joinToString(" · ")
-        if (ui.tech.text.toString() != text) ui.tech.text = text
+        if (below.tech.text.toString() != text) below.tech.text = text
     }
 
     private fun codecName(mime: String?): String? = when (mime) {
@@ -720,7 +836,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     private fun updateProgress() {
         if (portrait) updateTech()
         val player = player ?: return
-        val vod = isVod()
+        val vod = isVod() && !ui.error.isVisible
         ui.seekRow.isVisible = vod
         ui.live.isVisible = !vod && player.playbackState == Player.STATE_READY
         if (!vod || seeking || !ui.controls.isVisible) return
@@ -866,6 +982,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             Panel.QUALITY -> ui.quality
             Panel.AUDIO -> ui.audio
             Panel.SUBTITLES -> ui.subs
+            Panel.LEVELS -> ui.levels
         }.requestFocus()
     }
 
@@ -875,6 +992,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
             Panel.QUALITY -> fillQuality()
             Panel.AUDIO -> fillAudio()
             Panel.SUBTITLES -> fillSubtitles()
+            Panel.LEVELS -> fillLevels()
         }
     }
 
@@ -938,6 +1056,37 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         }
     }
 
+    private fun fillLevels() {
+        ui.panelTitle.setText(R.string.levels)
+        for (kind in levels.kinds) {
+            val row = ItemLevelBinding.inflate(LayoutInflater.from(look), ui.panelItems, true)
+            row.label.setText(kind.label)
+            row.label.setCompoundDrawablesRelativeWithIntrinsicBounds(ContextCompat.getDrawable(look, kind.icon), null, null, null)
+            row.bar.contentDescription = getString(kind.label)
+            row.bar.max = levels.steps(kind)
+            row.bar.keyProgressIncrement = 1
+            row.bar.progress = (levels[kind] * row.bar.max).roundToInt()
+            row.bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    if (fromUser) levels[kind] = progress.toFloat() / bar.max
+                }
+
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+    }
+
+    /** Shows for a moment the value that a finger is changing over the video. */
+    private fun showLevel(kind: Levels.Kind, value: Float) {
+        ui.levelIcon.setImageResource(kind.icon)
+        ui.levelBar.progress = (value * 100).roundToInt()
+        ui.levelText.text = NumberFormat.getPercentInstance(textLocale()).format(value.toDouble())
+        ui.level.isVisible = true
+        handler.removeCallbacks(hideLevel)
+        handler.postDelayed(hideLevel, LEVEL_MS)
+    }
+
     /** Name of the track: the one given by the channel or, if missing, its language. */
     private fun trackName(format: Format): String? {
         val language = format.language?.takeIf { it != C.LANGUAGE_UNDETERMINED && it.isNotEmpty() }?.let {
@@ -973,7 +1122,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     }
 
     private fun addOption(label: String, checked: Boolean, onClick: () -> Unit): TextView {
-        val row = LayoutInflater.from(this).inflate(R.layout.item_option, ui.panelItems, false) as TextView
+        val row = LayoutInflater.from(look).inflate(R.layout.item_option, ui.panelItems, false) as TextView
         row.text = label
         row.isSelected = checked
         row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (checked) R.drawable.ic_check else 0, 0)
@@ -983,7 +1132,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     }
 
     private fun addNote(text: Int) {
-        val row = LayoutInflater.from(this).inflate(R.layout.item_option, ui.panelItems, false) as TextView
+        val row = LayoutInflater.from(look).inflate(R.layout.item_option, ui.panelItems, false) as TextView
         row.setText(text)
         row.isFocusable = false
         ui.panelItems.addView(row)
@@ -1001,6 +1150,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         const val EXTRA_FAVORITES = "favorites"
         private const val MAX_RETRIES = 4
         private const val CONTROLS_MS = 4_000L
+        private const val LEVEL_MS = 800L
         private const val SEEK_STEPS = 1000
         private const val DIMMED = 0.5f
     }

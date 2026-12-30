@@ -37,6 +37,23 @@ class SettingsScreen(
             { activity.getString(if (it) R.string.tab_favorites else R.string.tab_channels) }
         )
         choice(
+            R.string.settings_theme, Settings.themes, { Settings.theme },
+            {
+                Settings.theme = it
+                FavoritesWidget.updateAll(activity)
+                Repo.refreshWidget()
+            },
+            {
+                activity.getString(
+                    when (it) {
+                        Settings.THEME_LIGHT -> R.string.theme_light
+                        Settings.THEME_DARK -> R.string.theme_dark
+                        else -> R.string.language_system
+                    }
+                )
+            }
+        )
+        choice(
             R.string.settings_language, listOf("") + Settings.LANGUAGES,
             { Settings.language }, { Settings.language = it }, ::languageName
         )

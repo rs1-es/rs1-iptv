@@ -1,6 +1,7 @@
 package es.rs1.iptv
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.res.ColorStateList
 import android.util.LruCache
 import android.view.LayoutInflater
@@ -70,10 +71,14 @@ class ChannelAdapter(
         notifyDataSetChanged()
     }
 
+    /** Shows whether a channel is a favorite, also in its copies. */
     fun update(channel: Channel) {
-        cache.put(channel.id, channel)
-        val index = ids.indexOf(channel.id)
-        if (index >= 0) notifyItemChanged(index, channel)
+        val copies = cache.snapshot().values.filter { it.url == channel.url && it.id != channel.id }
+        for (changed in copies.map { it.copy(fav = channel.fav) } + channel) {
+            cache.put(changed.id, changed)
+            val index = ids.indexOf(changed.id)
+            if (index >= 0) notifyItemChanged(index, changed)
+        }
     }
 
     fun move(from: Int, to: Int) {
@@ -154,12 +159,14 @@ fun initials(name: String): String =
         .mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }
         .take(2).joinToString("").uppercase()
 
-fun showFavorite(button: ImageButton, fav: Boolean, idleColor: Int = R.color.text_dim) {
-    val context = button.context
-    button.setImageResource(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+fun showFavorite(
+    button: ImageButton, fav: Boolean, idleColor: Int = R.color.text_dim, context: Context = button.context,
+) {
+    // The color goes first: Android 5 ignores the changes made after loading the icon.
     button.imageTintList = ColorStateList.valueOf(
         ContextCompat.getColor(context, if (fav) R.color.accent_light else idleColor)
     )
+    button.setImageResource(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_outline)
     button.contentDescription = context.getString(if (fav) R.string.favorite_remove else R.string.favorite_add)
 }
 

@@ -11,6 +11,10 @@ data class M3uEntry(
     val logo: String = "",
     val userAgent: String = "",
     val referer: String = "",
+    /** Kind of stream when the playlist states it ("mpd", "hls", "ism"), or empty. */
+    val type: String = "",
+    /** Protection and license, as [Drm] stores them, or empty. */
+    val drm: String = "",
 )
 
 data class Channel(
@@ -24,6 +28,8 @@ data class Channel(
     val fav: Boolean,
     /** Position among the favorites. */
     val favOrder: Int = 0,
+    val type: String = "",
+    val drm: String = "",
 )
 
 /** [url] is null if the playlist was imported from a file. */

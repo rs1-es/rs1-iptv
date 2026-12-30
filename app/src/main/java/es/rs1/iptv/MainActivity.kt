@@ -185,8 +185,8 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
         // Same behavior of system bars and keyboard on all Android versions.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, ui.root).apply {
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
+            isAppearanceLightStatusBars = !isNight()
+            isAppearanceLightNavigationBars = !isNight()
         }
         ViewCompat.setOnApplyWindowInsetsListener(ui.root) { _, insets ->
             val bars = insets.getInsets(
@@ -203,7 +203,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
             WindowInsetsCompat.CONSUMED
         }
         applyOrientation(resources.configuration)
-        FavoritesWidget.updateAll(this) // changing the language recreates this screen
+        FavoritesWidget.updateAll(this) // changing the language or the theme recreates this screen
     }
 
     /** Tab the app starts on, and the last one when going back. */

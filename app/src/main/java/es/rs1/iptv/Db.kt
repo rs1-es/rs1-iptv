@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
+class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 4) {
 
     init {
         // Allows reading channels while a playlist is being imported.
@@ -38,13 +38,17 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                 ua TEXT NOT NULL,
                 referer TEXT NOT NULL,
                 fav INTEGER NOT NULL DEFAULT 0,
-                fav_order INTEGER NOT NULL DEFAULT 0)"""
+                fav_order INTEGER NOT NULL DEFAULT 0,
+                type TEXT NOT NULL DEFAULT '',
+                drm TEXT NOT NULL DEFAULT '',
+                twin INTEGER NOT NULL DEFAULT 0)"""
         )
         db.execSQL("CREATE INDEX idx_channels_playlist ON channels(playlist_id, grp)")
         db.execSQL("CREATE INDEX idx_channels_fav ON channels(fav) WHERE fav = 1")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 4) db.execSQL("ALTER TABLE channels ADD COLUMN twin INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 2) {
             // Favorites used to be shown in alphabetical order: start from there.
             db.execSQL("ALTER TABLE channels ADD COLUMN fav_order INTEGER NOT NULL DEFAULT 0")
@@ -52,6 +56,11 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                 .map { it.getLong(0) }
             saveOrder(db, ids.toLongArray())
         }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE channels ADD COLUMN type TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE channels ADD COLUMN drm TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 4) linkTwins(db)
     }
 
     // --- Playlists ---
@@ -101,9 +110,12 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                     // First by address; if the provider changed it, by name.
                     val found = markFavorite(db, playlistId, "url = ?", fav.url, fav) ||
                         markFavorite(db, playlistId, "name = ?", fav.name, fav)
-                    // If it is gone it is kept, so that an incomplete playlist does not lose favorites.
-                    if (!found) {
-                        val entry = M3uEntry(fav.name, fav.url, fav.group, fav.logo, fav.userAgent, fav.referer)
+                    // If it is gone it is kept, so that an incomplete playlist does not lose favorites,
+                    // unless it is still a favorite in another playlist.
+                    if (!found && !isFavoriteElsewhere(db, playlistId, fav.url)) {
+                        val entry = M3uEntry(
+                            fav.name, fav.url, fav.group, fav.logo, fav.userAgent, fav.referer, fav.type, fav.drm
+                        )
                         insert.add(playlistId, entry, fav.favOrder)
                         count++
                     }
@@ -117,6 +129,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                 },
                 "id = $playlistId", null
             )
+            linkTwins(db)
             db.setTransactionSuccessful()
             return count
         } finally {
@@ -127,8 +140,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
     /** Inserts many channels with a single statement. [favOrder] is null if it is not a favorite. */
     private class Inserter(db: SQLiteDatabase) : AutoCloseable {
         private val insert = db.compileStatement(
-            "INSERT INTO channels(playlist_id, name, search, grp, logo, url, ua, referer, fav, fav_order) " +
-                "VALUES(?,?,?,?,?,?,?,?,?,?)"
+            "INSERT INTO channels(playlist_id, name, search, grp, logo, url, ua, referer, fav, fav_order, type, drm) " +
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
         )
 
         fun add(playlistId: Long, e: M3uEntry, favOrder: Int?) {
@@ -142,6 +155,8 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
             insert.bindString(8, e.referer)
             insert.bindLong(9, if (favOrder == null) 0 else 1)
             insert.bindLong(10, (favOrder ?: 0).toLong())
+            insert.bindString(11, e.type)
+            insert.bindString(12, e.drm)
             insert.executeInsert()
         }
 
@@ -157,6 +172,30 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
             it.bindString(2, fav.name)
             it.executeUpdateDelete() > 0
         }
+
+    private fun isFavoriteElsewhere(db: SQLiteDatabase, playlist: Long, url: String) =
+        db.rawQuery("SELECT 1 FROM channels WHERE fav = 1 AND playlist_id != $playlist AND url = ? LIMIT 1", arrayOf(url))
+            .use { it.moveToFirst() }
+
+    /**
+     * Channels with the same address, in one or in several playlists, are copies of the same one:
+     * they share a number in `twin`, which is zero in the rest, and they are all favorites or none is.
+     */
+    private fun linkTwins(db: SQLiteDatabase) {
+        db.execSQL("UPDATE channels SET twin = 0 WHERE twin != 0")
+        db.execSQL("CREATE TEMP TABLE twins(url TEXT PRIMARY KEY, first INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO twins SELECT url, MIN(id) FROM channels GROUP BY url HAVING COUNT(*) > 1")
+        db.execSQL(
+            "UPDATE channels SET twin = (SELECT first FROM twins WHERE twins.url = channels.url) " +
+                "WHERE url IN (SELECT url FROM twins)"
+        )
+        db.execSQL("DROP TABLE twins")
+        db.execSQL(
+            "UPDATE channels SET fav = 1, fav_order = " +
+                "(SELECT MIN(f.fav_order) FROM channels f WHERE f.fav = 1 AND f.twin = channels.twin) " +
+                "WHERE twin != 0 AND twin IN (SELECT twin FROM channels WHERE fav = 1)"
+        )
+    }
 
     // --- Backup ---
 
@@ -189,6 +228,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                 })
             }
             db.execSQL("UPDATE playlists SET count = (SELECT COUNT(*) FROM channels WHERE playlist_id = playlists.id)")
+            linkTwins(db)
             db.setTransactionSuccessful()
             return result
         } finally {
@@ -201,7 +241,10 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
 
     // --- Channels ---
 
-    /** Only the ids: this way a huge playlist takes very little memory. */
+    /**
+     * Only the ids: this way a huge playlist takes very little memory.
+     * Of the copies of a channel only one is included, except inside a playlist, which is shown as it is.
+     */
     fun channelIds(filter: Filter): LongArray {
         val where = ArrayList<String>()
         val args = ArrayList<String>()
@@ -224,14 +267,29 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
                 "WHEN ' ' || search LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END, "
             args += listOf(phrase, escapeLike(phrase) + "%", "% " + escapeLike(phrase) + "%")
         }
-        val sql = "SELECT id FROM channels" +
+        val sql = "SELECT id, twin, drm != '' OR ua != '' OR referer != '' FROM channels" +
             (if (where.isEmpty()) "" else where.joinToString(" AND ", " WHERE ")) +
-            " ORDER BY " + rank + (if (filter.favOnly) "fav_order, search, id" else "playlist_id, id")
+            " ORDER BY " + rank + (if (filter.favOnly) "fav_order, playlist_id, id" else "playlist_id, id")
         return readableDatabase.rawQuery(sql, args.toTypedArray()).use { c ->
-            LongArray(c.count) {
-                c.moveToPosition(it)
-                c.getLong(0)
+            val ids = LongArray(c.count)
+            var count = 0
+            // Position of the copies already included, or -1 if there is no better one to look for.
+            val included = HashMap<Long, Int>()
+            while (c.moveToNext()) {
+                val twin = if (filter.playlistId == null) c.getLong(1) else 0
+                if (twin != 0L) {
+                    // The one with a license or headers is preferred: the others may not play.
+                    val complete = c.getInt(2) != 0
+                    val position = included[twin]
+                    if (position == null || complete && position >= 0) included[twin] = if (complete) -1 else count
+                    if (position != null) {
+                        if (complete && position >= 0) ids[position] = c.getLong(0)
+                        continue
+                    }
+                }
+                ids[count++] = c.getLong(0)
             }
+            if (count == ids.size) ids else ids.copyOf(count)
         }
     }
 
@@ -250,12 +308,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
     private fun channelsWhere(where: String): List<Channel> = queryChannels(where).map(::channel)
 
     private fun queryChannels(where: String): Cursor = readableDatabase.rawQuery(
-        "SELECT id, name, grp, logo, url, ua, referer, fav, fav_order FROM channels WHERE $where", null
+        "SELECT id, name, grp, logo, url, ua, referer, fav, fav_order, type, drm FROM channels WHERE $where", null
     )
 
     private fun channel(row: Cursor) = Channel(
         row.getLong(0), row.getString(1), row.getString(2), row.getString(3),
-        row.getString(4), row.getString(5), row.getString(6), row.getInt(7) == 1, row.getInt(8)
+        row.getString(4), row.getString(5), row.getString(6), row.getInt(7) == 1, row.getInt(8),
+        row.getString(9), row.getString(10)
     )
 
     /** Categories in the order in which they appear in the playlist. */
@@ -266,10 +325,13 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
         ).map { it.getString(0) }
     }
 
+    /** Condition for a channel and its copies. */
+    private fun withTwins(id: Any) = "(id = $id OR twin != 0 AND twin = (SELECT twin FROM channels WHERE id = $id))"
+
     /** New favorites go last. */
     fun setFavorite(id: Long, fav: Boolean) {
         val order = if (fav) "(SELECT COALESCE(MAX(fav_order), 0) + 1 FROM channels WHERE fav = 1)" else "0"
-        writableDatabase.execSQL("UPDATE channels SET fav = ${if (fav) 1 else 0}, fav_order = $order WHERE id = $id")
+        writableDatabase.execSQL("UPDATE channels SET fav = ${if (fav) 1 else 0}, fav_order = $order WHERE ${withTwins(id)}")
     }
 
     fun setFavoriteOrder(ids: LongArray) {
@@ -284,7 +346,7 @@ class Db(context: Context) : SQLiteOpenHelper(context, "iptv.db", null, 2) {
     }
 
     private fun saveOrder(db: SQLiteDatabase, ids: LongArray) =
-        db.compileStatement("UPDATE channels SET fav_order = ? WHERE id = ?").use {
+        db.compileStatement("UPDATE channels SET fav_order = ?1 WHERE fav = 1 AND ${withTwins("?2")}").use {
             ids.forEachIndexed { i, id ->
                 it.bindLong(1, i + 1L)
                 it.bindLong(2, id)

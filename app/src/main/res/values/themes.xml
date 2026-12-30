@@ -1,5 +1,5 @@
 <resources>
-    <style name="Theme.Iptv" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Iptv" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/accent_light</item>
         <item name="colorOnPrimary">@color/bg</item>
         <item name="colorPrimaryContainer">@color/accent</item>
@@ -23,8 +23,8 @@
         <item name="materialButtonStyle">@style/FilledButton</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:statusBarColor">@color/status_bar</item>
+        <item name="android:navigationBarColor">@color/nav_bar</item>
     </style>
 
     <style name="Theme.Iptv.Player">

@@ -27,7 +27,20 @@ class FavoritesWidget : AppWidgetProvider() {
         else super.onReceive(context, intent)
     }
 
+    /** Colors for a specific theme. */
+    class Look(val background: Int, val text: Int, val dim: Int, val accent: Int)
+
     companion object {
+        private val LIGHT = Look(R.drawable.bg_widget_light, R.color.light_text, R.color.light_text_dim, R.color.light_accent)
+        private val DARK = Look(R.drawable.bg_widget_dark, R.color.dark_text, R.color.dark_text_dim, R.color.dark_accent)
+
+        /** Null if the app follows the device: the home screen already picks its colors by itself. */
+        fun look(): Look? = when (Settings.theme) {
+            Settings.THEME_LIGHT -> LIGHT
+            Settings.THEME_DARK -> DARK
+            else -> null
+        }
+
         private fun ids(context: Context, manager: AppWidgetManager): IntArray =
             manager.getAppWidgetIds(ComponentName(context, FavoritesWidget::class.java))
 
@@ -52,6 +65,12 @@ class FavoritesWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_empty, context.getString(R.string.empty_fav_text))
             views.setRemoteAdapter(R.id.widget_list, Intent(context, FavoritesWidgetService::class.java))
             views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+            look()?.let {
+                views.setInt(android.R.id.background, "setBackgroundResource", it.background)
+                views.setInt(R.id.widget_icon, "setColorFilter", ContextCompat.getColor(context, it.accent))
+                views.setTextColor(R.id.widget_title, ContextCompat.getColor(context, it.text))
+                views.setTextColor(R.id.widget_empty, ContextCompat.getColor(context, it.dim))
+            }
 
             val app = PendingIntent.getActivity(
                 context, 0,
@@ -103,6 +122,7 @@ class FavoritesWidgetService : RemoteViewsService() {
             val channel = ids.getOrNull(position)?.let(Repo.db::channel) ?: return views
             val logo = Repo.logos.cached(channel.logo) { Repo.refreshWidget(1_000) }
             views.setTextViewText(R.id.widget_name, channel.name)
+            FavoritesWidget.look()?.let { views.setTextColor(R.id.widget_name, ContextCompat.getColor(context, it.text)) }
             views.setTextViewText(R.id.widget_initials, initials(channel.name))
             views.setViewVisibility(R.id.widget_initials, if (logo == null) View.VISIBLE else View.INVISIBLE)
             views.setImageViewBitmap(R.id.widget_logo, logo?.let(::shrink))

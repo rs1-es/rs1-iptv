@@ -188,7 +188,7 @@ object Repo {
 
     fun exportBackup(uri: Uri) {
         if (!begin { it.getString(R.string.backup_exporting) }) return
-        val preferences = Backup.Preferences(Settings.quality, Settings.language, Settings.startInFavorites)
+        val preferences = Backup.Preferences(Settings.quality, Settings.language, Settings.startInFavorites, Settings.theme)
         // On the writer thread, so that nothing changes halfway through the backup.
         writer.execute {
             val result = runCatching {
@@ -213,10 +213,13 @@ object Repo {
             } else {
                 Settings.quality = preferences.quality
                 Settings.startInFavorites = preferences.startInFavorites
+                val newTheme = preferences.theme != Settings.theme
+                if (newTheme) Settings.theme = preferences.theme
                 val newLanguage = preferences.language != Settings.language
                 if (newLanguage) Settings.language = preferences.language
-                // Changing the language recreates the screen: wait for it before showing the message.
-                main.postDelayed({ end({ it.getString(R.string.backup_imported) }, true) }, if (newLanguage) 600L else 0L)
+                // Changing the theme or the language recreates the screen: wait for it before showing the message.
+                val delay = if (newTheme || newLanguage) 600L else 0L
+                main.postDelayed({ end({ it.getString(R.string.backup_imported) }, true) }, delay)
             }
         }
     }

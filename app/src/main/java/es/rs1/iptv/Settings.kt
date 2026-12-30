@@ -1,9 +1,14 @@
 package es.rs1.iptv
 
+import android.app.UiModeManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
+import androidx.core.content.getSystemService
 import androidx.core.os.LocaleListCompat
 import java.util.Locale
 
@@ -15,10 +20,56 @@ object Settings {
     /** To add a language: its `values-xx` folder, this code, `locales_config.xml` and `localeFilters`. */
     val LANGUAGES = listOf("en", "es", "fr")
 
+    const val THEME_SYSTEM = "system"
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+
+    /**
+     * Themes to choose from; the first one is the default. Before Android 10, and on TVs, the
+     * device has no dark mode to follow, and the app stays dark as it always was.
+     */
+    lateinit var themes: List<String>
+        private set
+
     private lateinit var prefs: SharedPreferences
+    private var uiMode: UiModeManager? = null
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        uiMode = context.getSystemService()
+        val tv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        themes = if (Build.VERSION.SDK_INT >= 29 && !tv) listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
+        else listOf(THEME_DARK, THEME_LIGHT)
+        applyTheme()
+    }
+
+    var theme: String
+        get() = prefs.getString("theme", null)?.takeIf { it in themes } ?: themes.first()
+        set(value) {
+            prefs.edit { putString("theme", value) }
+            applyTheme()
+        }
+
+    private fun applyTheme() {
+        val theme = theme
+        if (Build.VERSION.SDK_INT >= 31) {
+            // Android remembers it, so that the starting window has the right color too.
+            uiMode?.setApplicationNightMode(
+                when (theme) {
+                    THEME_LIGHT -> UiModeManager.MODE_NIGHT_NO
+                    THEME_DARK -> UiModeManager.MODE_NIGHT_YES
+                    else -> UiModeManager.MODE_NIGHT_AUTO
+                }
+            )
+        } else {
+            AppCompatDelegate.setDefaultNightMode(
+                when (theme) {
+                    THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                    THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                    else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
+            )
+        }
     }
 
     var quality: Int
@@ -38,3 +89,7 @@ object Settings {
 
 /** Language in which the texts are shown, which may not be that of the device. */
 fun Context.textLocale(): Locale = Locale.forLanguageTag(getString(R.string.locale))
+
+/** The dark theme is in use. */
+fun Context.isNight(): Boolean =
+    resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

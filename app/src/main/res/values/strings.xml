@@ -38,7 +38,7 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="delete_title">Delete “%s”?</string>
-    <string name="delete_text">Its channels will be removed, including those in your favorites.</string>
+    <string name="delete_text">Its channels will be removed, including the favorites that are not in another playlist.</string>
     <string name="importing">Importing “%s”…</string>
     <string name="import_done">“%1$s”: %2$s</string>
     <string name="import_failed">Could not import “%1$s”. %2$s</string>
@@ -73,6 +73,9 @@
     <string name="aspect_zoom">Zoom</string>
     <string name="aspect_fill">Stretch</string>
     <string name="aspect">Picture format</string>
+    <string name="levels">Brightness and volume</string>
+    <string name="brightness">Brightness</string>
+    <string name="volume">Volume</string>
     <string name="fullscreen">Full screen</string>
     <string name="fullscreen_exit">Exit full screen</string>
     <string name="place">%1$s of %2$s</string>
@@ -86,6 +89,7 @@
     <string name="play_err_gone">The channel is no longer at that URL (error %d).</string>
     <string name="play_err_content">The URL does not contain a video stream. It may be a link to a web page.</string>
     <string name="play_err_format">This device does not support the channel’s format.</string>
+    <string name="play_err_drm">This channel is protected (DRM), and its license does not work on this device.</string>
     <string name="play_err_generic">A playback error occurred.</string>
     <string name="platform_title">This channel is on %s</string>
     <string name="platform_text">It can’t be played here, but you can open it in its app or in the browser.</string>
@@ -109,6 +113,9 @@
     <string name="widget_name">Favorite channels</string>
     <string name="widget_text">Your favorite channels on the home screen, one tap away.</string>
     <string name="widget_add">Add widget</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="settings_language">Language</string>
     <string name="language_system">Same as device</string>
     <string name="settings_backup">Backup</string>

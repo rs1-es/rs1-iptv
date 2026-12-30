@@ -1,20 +1,20 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape>
-            <solid android:color="@color/surface_high" />
+            <solid android:color="@color/pill_pressed" />
             <corners android:radius="22dp" />
         </shape>
     </item>
     <item android:state_focused="true">
         <shape>
-            <solid android:color="#99252936" />
+            <solid android:color="@color/pill" />
             <corners android:radius="22dp" />
             <stroke android:width="2dp" android:color="@color/accent_light" />
         </shape>
     </item>
     <item>
         <shape>
-            <solid android:color="#99252936" />
+            <solid android:color="@color/pill" />
             <corners android:radius="22dp" />
         </shape>
     </item>

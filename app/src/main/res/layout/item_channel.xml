@@ -24,7 +24,7 @@
             android:fontFamily="sans-serif-medium"
             android:gravity="center"
             android:importantForAccessibility="no"
-            android:textColor="@color/text_dim"
+            android:textColor="@color/logo_text"
             android:textSize="18sp"
             tools:text="TV" />
 

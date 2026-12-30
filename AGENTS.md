@@ -1,6 +1,6 @@
 # AGENTS.md
 
-RS1 IPTV: native Android app (Kotlin + Views, no Compose) to watch IPTV channels from M3U playlists. Its two constraints drive most decisions: it must stay **light** (APK about 2.2 MB, little memory) and run on **old devices** (minSdk 21, Android 5.0). See `README.md` for features and the list of source files.
+RS1 IPTV: native Android app (Kotlin + Views, no Compose) to watch IPTV channels from M3U playlists. Its two constraints drive most decisions: it must stay **light** (APK about 2.4 MB, little memory) and run on **old devices** (minSdk 21, Android 5.0). See `README.md` for features and the list of source files.
 
 Everything in the repository (code, comments, docs, commit messages) is in English. Only `values-es` and `values-fr` hold other languages.
 
@@ -23,8 +23,11 @@ Everything in the repository (code, comments, docs, commit messages) is in Engli
 - `FavoritesWidget` is the home screen widget, made with plain `RemoteViews` so as not to add another library. `Repo.refreshWidget` updates it after every write; its rows are only given logos that are already on the device, scaled down.
 - `Repo` is a process-wide singleton: a reader thread, a writer thread and one long task at a time (import or backup). Results are delivered on the main thread; `Repo.listener` is the visible screen.
 - `Db` is plain SQLite (`SQLiteOpenHelper`). Schema changes need a migration in `onUpgrade` that keeps favorites.
+- Copies of a channel (same URL, in one or several playlists) are all stored. They share a number in `channels.twin`, set by `Db.linkTwins` after every import, and `channelIds` shows only one of them, except inside a playlist. Marking or sorting a favorite changes all its copies.
 - Lists hold only channel ids; rows are read in pages. The parser and the backup work as streams. Playlists of 50,000 channels must keep working: do not load them whole.
 - The player moves the same views between the portrait and full screen slots (`applyLayout`); there are no separate landscape layouts.
+- What goes over the video is always dark, whatever the theme: `PlayerActivity` inflates it with a dark context, and what goes below the video (`player_lower.xml`) with that of the app. Views that move between both get their colors in `applyLook`: a view added there needs its own line.
+- RTMP comes from a native library (`media3-datasource-rtmp`), the only one in the app. DRM licenses are read from the `#KODIPROP` lines of the playlist and stored with each channel (`Drm`).
 
 ## Rules that are easy to break
 
@@ -34,7 +37,10 @@ Everything in the repository (code, comments, docs, commit messages) is in Engli
 - **Tab changes happen in one step**: load the content first, then update title, chips and list together (`showTab`), without item animations.
 - `values/strings.xml` (English) is the base. Every new text goes in all languages; `TranslationsTest` fails otherwise. Steps to add a language are in `README.md`.
 - Playlist addresses often carry a username and password: do not log them or show them in lists (only the host).
-- Colors: `accent` (#0055D4, RS1 blue) for fills with white text; `accent_light` for icons, borders and text on the dark background.
+- Colors: `accent` (#0055D4, RS1 blue) for fills with white text; `accent_light` for icons, borders and text on the background. Each color has its light value in `values/colors.xml` and its dark one in `values-night/colors.xml`: do not write colors in layouts.
+- The app follows the theme of the device only from Android 10; before that, and on TVs, it is dark by default.
+- Android 5 ignores a new tint on an icon that is already loaded: set the tint before the icon (`showFavorite`).
+- **Subtitles are never turned on by themselves**, even if the stream marks them as default, unless captions are enabled in the accessibility settings of Android.
 - `android:singleLine` on the channel address is deliberate: Android 5 cannot ellipsize in the middle with `maxLines`.
 - Everything must be reachable with a remote control or keyboard (focusable views with a visible focus state).
 

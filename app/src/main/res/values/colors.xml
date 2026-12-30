@@ -1,16 +1,40 @@
 <resources>
-    <color name="bg">#0F1117</color>
-    <color name="surface">#191C25</color>
-    <color name="surface_high">#252936</color>
-    <color name="outline">#363B4A</color>
-    <color name="text">#F2F3F7</color>
-    <color name="text_dim">#9BA1B3</color>
+    <!-- Light and dark palettes. The app uses the names below, which point to one or the other
+         (values-night); these are only for the widget, which may differ from the theme of the device. -->
+    <color name="light_bg">#F1F3F8</color>
+    <color name="light_text">#14171F</color>
+    <color name="light_text_dim">#5A6072</color>
+    <color name="light_accent">#0055D4</color>
+    <color name="dark_bg">#0F1117</color>
+    <color name="dark_text">#F2F3F7</color>
+    <color name="dark_text_dim">#9BA1B3</color>
+    <color name="dark_accent">#6BA0FF</color>
+
+    <color name="bg">@color/light_bg</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_high">#E2E6EF</color>
+    <color name="outline">#B9BFCD</color>
+    <color name="text">@color/light_text</color>
+    <color name="text_dim">@color/light_text_dim</color>
     <!-- RS1 blue: fills with white text on top. -->
     <color name="accent">#0055D4</color>
     <color name="accent_pressed">#2F6FE8</color>
     <color name="on_accent">#FFFFFF</color>
-    <!-- The same blue, lighter: icons, borders and text, which would be unreadable on the dark background. -->
-    <color name="accent_light">#6BA0FF</color>
-    <color name="error">#FF8A8A</color>
+    <!-- Icons, borders and text in blue: lighter in the dark theme, where the RS1 one would be unreadable. -->
+    <color name="accent_light">@color/light_accent</color>
+    <color name="error">#B3261E</color>
     <color name="transparent">#00000000</color>
+    <!-- Behind the logos, dark in both themes: many are white. -->
+    <color name="logo_bg">#2E3445</color>
+    <color name="logo_text">#C5CAD8</color>
+    <!-- Over whatever is behind. -->
+    <color name="pressed">#1F000000</color>
+    <color name="focused">#14000000</color>
+    <!-- Buttons of the player: over the video in full screen and over the background in portrait. -->
+    <color name="pill">#E2E6EF</color>
+    <color name="pill_pressed">@color/outline</color>
+    <color name="panel">#FFFFFF</color>
+    <!-- Up to Android 5.1 the status bar icons are always white, and up to 7.1 the navigation ones. -->
+    <color name="status_bar">#3A4154</color>
+    <color name="nav_bar">#3A4154</color>
 </resources>

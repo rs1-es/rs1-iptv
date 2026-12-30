@@ -1,0 +1,19 @@
+<resources>
+    <color name="bg">@color/dark_bg</color>
+    <color name="surface">#191C25</color>
+    <color name="surface_high">#252936</color>
+    <color name="outline">#363B4A</color>
+    <color name="text">@color/dark_text</color>
+    <color name="text_dim">@color/dark_text_dim</color>
+    <color name="accent_light">@color/dark_accent</color>
+    <color name="error">#FF8A8A</color>
+    <color name="logo_bg">#252936</color>
+    <color name="logo_text">#9BA1B3</color>
+    <color name="pressed">#1FFFFFFF</color>
+    <color name="focused">#14FFFFFF</color>
+    <color name="pill">#99252936</color>
+    <color name="pill_pressed">@color/surface_high</color>
+    <color name="panel">#F2191C25</color>
+    <color name="status_bar">@color/bg</color>
+    <color name="nav_bar">@color/surface</color>
+</resources>

@@ -76,6 +76,9 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3")
     implementation("androidx.media3:media3-exoplayer-dash:$media3")
     implementation("androidx.media3:media3-exoplayer-rtsp:$media3")
+    implementation("androidx.media3:media3-exoplayer-smoothstreaming:$media3")
+    // The only one with native code; it adds less than 200 KB.
+    implementation("androidx.media3:media3-datasource-rtmp:$media3")
     implementation("androidx.media3:media3-ui:$media3")
 
     implementation("androidx.appcompat:appcompat:1.7.1")

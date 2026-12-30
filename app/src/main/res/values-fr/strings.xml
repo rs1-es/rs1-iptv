@@ -32,7 +32,7 @@
     <string name="action_save">Enregistrer</string>
     <string name="action_cancel">Annuler</string>
     <string name="delete_title">Supprimer « %s » ?</string>
-    <string name="delete_text">Ses chaînes seront supprimées, y compris celles de vos favoris.</string>
+    <string name="delete_text">Ses chaînes seront supprimées, y compris les favoris qui ne sont pas dans une autre liste.</string>
     <string name="importing">Importation de « %s »…</string>
     <string name="import_done">« %1$s » : %2$s</string>
     <string name="import_failed">Impossible d’importer « %1$s ». %2$s</string>
@@ -67,6 +67,9 @@
     <string name="aspect_zoom">Zoomer</string>
     <string name="aspect_fill">Étirer</string>
     <string name="aspect">Format de l’image</string>
+    <string name="levels">Luminosité et volume</string>
+    <string name="brightness">Luminosité</string>
+    <string name="volume">Volume</string>
     <string name="fullscreen">Plein écran</string>
     <string name="fullscreen_exit">Quitter le plein écran</string>
     <string name="place">%1$s sur %2$s</string>
@@ -80,6 +83,7 @@
     <string name="play_err_gone">La chaîne n’est plus à cette URL (erreur %d).</string>
     <string name="play_err_content">L’URL ne contient pas de flux vidéo. C’est peut-être un lien vers une page web.</string>
     <string name="play_err_format">Cet appareil ne prend pas en charge le format de la chaîne.</string>
+    <string name="play_err_drm">Cette chaîne est protégée (DRM) et sa licence ne fonctionne pas sur cet appareil.</string>
     <string name="play_err_generic">Une erreur de lecture s’est produite.</string>
     <string name="platform_title">Cette chaîne est sur %s</string>
     <string name="platform_text">Elle ne peut pas être lue ici, mais vous pouvez l’ouvrir dans son application ou dans le navigateur.</string>
@@ -103,6 +107,9 @@
     <string name="widget_name">Chaînes favorites</string>
     <string name="widget_text">Vos chaînes favorites sur l’écran d’accueil, à portée de main.</string>
     <string name="widget_add">Ajouter un widget</string>
+    <string name="settings_theme">Thème</string>
+    <string name="theme_light">Clair</string>
+    <string name="theme_dark">Sombre</string>
     <string name="settings_language">Langue</string>
     <string name="language_system">Celle de l’appareil</string>
     <string name="settings_backup">Sauvegarde</string>

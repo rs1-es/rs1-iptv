@@ -29,6 +29,17 @@ object M3uParser {
         var group = ""
         var userAgent = ""
         var referer = ""
+        var properties = HashMap<String, String>()
+
+        fun headers(text: String) {
+            for (pair in text.split('&')) {
+                val value = decode(pair.substringAfter('=', ""))
+                when (pair.substringBefore('=').trim().lowercase()) {
+                    "user-agent" -> userAgent = value
+                    "referer", "referrer" -> referer = value
+                }
+            }
+        }
 
         for (raw in lines) {
             val line = raw.trim().removePrefix("\uFEFF").trim()
@@ -48,6 +59,13 @@ object M3uParser {
                     }
                 }
 
+                // Kodi properties: #KODIPROP:inputstream.adaptive.license_type=clearkey
+                line.startsWith("#KODIPROP:", ignoreCase = true) -> {
+                    val property = line.substring(10).trim()
+                    val key = property.substringBefore('=').trim().lowercase().removePrefix("inputstream.adaptive.")
+                    properties[key] = property.substringAfter('=', "").trim()
+                }
+
                 line.startsWith("#EXT-X-STREAM-INF", ignoreCase = true) ||
                     line.startsWith("#EXT-X-TARGETDURATION", ignoreCase = true) ->
                     throw SingleStreamException()
@@ -57,15 +75,8 @@ object M3uParser {
                 else -> {
                     // Some playlists add headers after the address: url|User-Agent=x&Referer=y
                     val url = line.substringBefore('|').trim()
-                    if (line.contains('|')) {
-                        for (pair in line.substringAfter('|').split('&')) {
-                            val value = decode(pair.substringAfter('=', ""))
-                            when (pair.substringBefore('=').trim().lowercase()) {
-                                "user-agent" -> userAgent = value
-                                "referer", "referrer" -> referer = value
-                            }
-                        }
-                    }
+                    for (key in arrayOf("manifest_headers", "stream_headers")) properties[key]?.let(::headers)
+                    if (line.contains('|')) headers(line.substringAfter('|'))
                     if (isStreamUrl(url)) {
                         val name = info?.name.orEmpty().ifEmpty {
                             url.substringBefore('?').trimEnd('/').substringAfterLast('/')
@@ -78,6 +89,8 @@ object M3uParser {
                                 logo = info?.logo.orEmpty(),
                                 userAgent = userAgent,
                                 referer = referer,
+                                type = streamType(properties),
+                                drm = Drm.fromKodi(properties),
                             )
                         )
                     }
@@ -85,6 +98,7 @@ object M3uParser {
                     group = ""
                     userAgent = ""
                     referer = ""
+                    if (properties.isNotEmpty()) properties = HashMap()
                 }
             }
         }
@@ -117,6 +131,16 @@ object M3uParser {
         )
     }
 
+    private fun streamType(properties: Map<String, String>): String {
+        val type = properties["manifest_type"] ?: properties["mimetype"] ?: return ""
+        return when (type.lowercase()) {
+            "mpd", "application/dash+xml" -> "mpd"
+            "hls", "application/x-mpegurl", "application/vnd.apple.mpegurl" -> "hls"
+            "ism", "application/vnd.ms-sstr+xml" -> "ism"
+            else -> ""
+        }
+    }
+
     private fun attribute(text: String, key: String): String {
         val start = text.indexOf("$key=\"", ignoreCase = true)
         if (start < 0) return ""
@@ -130,7 +154,7 @@ object M3uParser {
         return scheme.isNotEmpty() && scheme.all { it.isLetterOrDigit() }
     }
 
-    private fun decode(value: String): String =
+    internal fun decode(value: String): String =
         try {
             // "+" is literal in these headers, not a space.
             URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")

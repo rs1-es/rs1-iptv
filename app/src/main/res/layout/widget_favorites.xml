@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FavoritesWidget sets the texts, because the app may use a different language from the device. -->
+<!-- FavoritesWidget sets the texts, because the app may use a different language from the device,
+     and the colors if it uses a different theme. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -17,6 +18,7 @@
         android:paddingHorizontal="16dp">
 
         <ImageView
+            android:id="@+id/widget_icon"
             android:layout_width="20dp"
             android:layout_height="20dp"
             android:importantForAccessibility="no"

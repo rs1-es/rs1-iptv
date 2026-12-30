@@ -32,7 +32,7 @@
     <string name="action_save">Guardar</string>
     <string name="action_cancel">Cancelar</string>
     <string name="delete_title">¿Eliminar «%s»?</string>
-    <string name="delete_text">Se quitarán sus canales, también los que tengas en favoritos.</string>
+    <string name="delete_text">Se quitarán sus canales, también los favoritos que no estén en otra lista.</string>
     <string name="importing">Importando «%s»…</string>
     <string name="import_done">«%1$s»: %2$s</string>
     <string name="import_failed">No se pudo importar «%1$s». %2$s</string>
@@ -67,6 +67,9 @@
     <string name="aspect_zoom">Ampliar</string>
     <string name="aspect_fill">Estirar</string>
     <string name="aspect">Formato de imagen</string>
+    <string name="levels">Brillo y volumen</string>
+    <string name="brightness">Brillo</string>
+    <string name="volume">Volumen</string>
     <string name="fullscreen">Pantalla completa</string>
     <string name="fullscreen_exit">Salir de pantalla completa</string>
     <string name="place">%1$s de %2$s</string>
@@ -80,6 +83,7 @@
     <string name="play_err_gone">El canal ya no está en esa URL (error %d).</string>
     <string name="play_err_content">La URL no contiene una emisión de vídeo. Puede ser un enlace a una página web.</string>
     <string name="play_err_format">Este dispositivo no admite el formato del canal.</string>
+    <string name="play_err_drm">Este canal está protegido (DRM) y su licencia no funciona en este dispositivo.</string>
     <string name="play_err_generic">Se ha producido un error de reproducción.</string>
     <string name="platform_title">Este canal está en %s</string>
     <string name="platform_text">Aquí no se puede reproducir, pero puedes abrirlo en su app o en el navegador.</string>
@@ -103,6 +107,9 @@
     <string name="widget_name">Canales favoritos</string>
     <string name="widget_text">Tus canales favoritos en la pantalla de inicio, a un toque.</string>
     <string name="widget_add">Añadir widget</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
     <string name="settings_language">Idioma</string>
     <string name="language_system">El del dispositivo</string>
     <string name="settings_backup">Copia de seguridad</string>
