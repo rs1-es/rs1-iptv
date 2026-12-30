@@ -24,6 +24,7 @@ class LogoLoader(context: Context) {
 
     private val memory: LruCache<String, Bitmap>
     private val failed: MutableSet<String> = Collections.synchronizedSet(HashSet())
+    private val pending: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
     // Last request, first served: it is the one on screen.
     private val queue = object : LinkedBlockingDeque<Runnable>() {
@@ -52,12 +53,7 @@ class LogoLoader(context: Context) {
         }
         pool.execute {
             if (view.tag != url) return@execute // the row already shows another channel
-            val bitmap = fetch(url)
-            if (bitmap == null) {
-                failed += url
-                return@execute
-            }
-            memory.put(url, bitmap)
+            val bitmap = fetchToMemory(url) ?: return@execute
             Repo.main.post {
                 if (view.tag == url) {
                     view.setImageBitmap(bitmap)
@@ -65,6 +61,28 @@ class LogoLoader(context: Context) {
                 }
             }
         }
+    }
+
+    /**
+     * Logo for the widget, which has no view to fill in later. If it is not on the device yet, returns
+     * null, downloads it and then calls [onReady] from another thread. Not for the main thread.
+     */
+    fun cached(url: String, onReady: () -> Unit): Bitmap? {
+        if (!url.startsWith("http", ignoreCase = true) || url in failed) return null
+        memory.get(url)?.let { return it }
+        if (File(folder, sha1(url)).exists()) return fetchToMemory(url)
+        if (pending.add(url)) pool.execute {
+            val found = fetchToMemory(url) != null
+            pending -= url
+            if (found) onReady()
+        }
+        return null
+    }
+
+    private fun fetchToMemory(url: String): Bitmap? {
+        val bitmap = fetch(url)
+        if (bitmap == null) failed += url else memory.put(url, bitmap)
+        return bitmap
     }
 
     /** Retries the logos that failed, for example after recovering the connection. */

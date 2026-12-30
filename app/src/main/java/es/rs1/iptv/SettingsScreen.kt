@@ -1,8 +1,11 @@
 package es.rs1.iptv
 
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.TextView
@@ -29,9 +32,21 @@ class SettingsScreen(
         )
         header(R.string.settings_general)
         choice(
+            R.string.settings_start, listOf(false, true),
+            { Settings.startInFavorites }, { Settings.startInFavorites = it },
+            { activity.getString(if (it) R.string.tab_favorites else R.string.tab_channels) }
+        )
+        choice(
             R.string.settings_language, listOf("") + Settings.LANGUAGES,
             { Settings.language }, { Settings.language = it }, ::languageName
         )
+        // From Android 8 the app can offer it; before, it is only added from the home screen.
+        val widgets: AppWidgetManager? = AppWidgetManager.getInstance(activity)
+        if (Build.VERSION.SDK_INT >= 26 && widgets?.isRequestPinAppWidgetSupported == true) {
+            row(R.string.widget_add, activity.getString(R.string.widget_text)) {
+                widgets.requestPinAppWidget(ComponentName(activity, FavoritesWidget::class.java), null, null)
+            }
+        }
         header(R.string.settings_backup)
         row(R.string.backup_export, activity.getString(R.string.backup_export_text), onExport)
         row(R.string.backup_import, activity.getString(R.string.backup_import_text), onImport)

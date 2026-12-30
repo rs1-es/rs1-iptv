@@ -99,6 +99,10 @@
     <string name="settings_quality">Résolution par défaut</string>
     <string name="settings_quality_text">Si la chaîne ne la propose pas, la plus proche est utilisée.</string>
     <string name="settings_general">Général</string>
+    <string name="settings_start">Onglet de démarrage</string>
+    <string name="widget_name">Chaînes favorites</string>
+    <string name="widget_text">Vos chaînes favorites sur l’écran d’accueil, à portée de main.</string>
+    <string name="widget_add">Ajouter un widget</string>
     <string name="settings_language">Langue</string>
     <string name="language_system">Celle de l’appareil</string>
     <string name="settings_backup">Sauvegarde</string>

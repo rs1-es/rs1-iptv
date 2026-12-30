@@ -16,7 +16,8 @@ well-known public ones, which are maintained by third parties.
 
 - Import M3U playlists from a web address or a file (`.m3u8` and gzip-compressed ones too).
 - Search channels by name, ignoring case and accents, and filter them by category or playlist.
-- Favorites, which survive playlist updates and can be sorted by hand.
+- Favorites, which survive playlist updates and can be sorted by hand. The app can start on them, and
+  a home screen widget opens them directly.
 - Playback of HLS, DASH, RTSP and MPEG-TS, with a choice of quality, audio track and subtitles
   when the channel offers them, and a default resolution.
 - In portrait, the video stays on top with the channel details and the list below; in landscape,
@@ -65,10 +66,11 @@ Sources are in `app/src/main/java/es/rs1/iptv/`:
 | `Repo.kt` | Downloads, imports and backups in the background |
 | `MainActivity.kt`, `Adapters.kt` | Main screen |
 | `PlayerActivity.kt` | Player (Media3 ExoPlayer) |
+| `FavoritesWidget.kt` | Home screen widget with the favorites |
 | `Links.kt` | Recognizes links to video platforms, which are opened outside the app |
 | `RotationWatcher.kt` | Full screen button and rotation |
 | `Suggestions.kt` | Public playlists suggested when adding one |
-| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, language, backup and about |
+| `Settings.kt`, `SettingsScreen.kt` | Settings: resolution, start tab, language, widget, backup and about |
 | `Backup.kt` | Backup format (compressed JSON) |
 | `LogoLoader.kt` | Loading and caching of channel logos |
 | `Tls.kt` | Current root certificates for old Android versions |

@@ -99,6 +99,10 @@
     <string name="settings_quality">Resolución predeterminada</string>
     <string name="settings_quality_text">Si el canal no la tiene, se usa la más parecida.</string>
     <string name="settings_general">General</string>
+    <string name="settings_start">Pestaña inicial</string>
+    <string name="widget_name">Canales favoritos</string>
+    <string name="widget_text">Tus canales favoritos en la pantalla de inicio, a un toque.</string>
+    <string name="widget_add">Añadir widget</string>
     <string name="settings_language">Idioma</string>
     <string name="language_system">El del dispositivo</string>
     <string name="settings_backup">Copia de seguridad</string>

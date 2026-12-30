@@ -20,6 +20,7 @@ Everything in the repository (code, comments, docs, commit messages) is in Engli
 ## Architecture
 
 - Two activities: `MainActivity` (channels, favorites, playlists, settings, as tabs of a single screen) and `PlayerActivity`.
+- `FavoritesWidget` is the home screen widget, made with plain `RemoteViews` so as not to add another library. `Repo.refreshWidget` updates it after every write; its rows are only given logos that are already on the device, scaled down.
 - `Repo` is a process-wide singleton: a reader thread, a writer thread and one long task at a time (import or backup). Results are delivered on the main thread; `Repo.listener` is the visible screen.
 - `Db` is plain SQLite (`SQLiteOpenHelper`). Schema changes need a migration in `onUpgrade` that keeps favorites.
 - Lists hold only channel ids; rows are read in pages. The parser and the backup work as streams. Playlists of 50,000 channels must keep working: do not load them whole.

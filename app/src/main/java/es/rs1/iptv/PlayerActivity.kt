@@ -191,7 +191,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        open(intent.getLongExtra(EXTRA_ID, 0))
+        setIntent(intent)
+        channelId = intent.getLongExtra(EXTRA_ID, 0)
+        // If the screen was hidden, onStart opens it.
+        if (player != null) open(channelId, fromFavorites()) else channel = null
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -202,7 +205,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     override fun onStart() {
         super.onStart()
         createPlayer()
-        if (channel == null) open(channelId) else play()
+        if (channel == null) open(channelId, fromFavorites()) else play()
         handler.post(tick)
         rotation.start()
     }
@@ -371,11 +374,15 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         player = created
     }
 
-    private fun open(id: Long) {
+    /** Opened from the widget: the channels to switch between are the favorites. */
+    private fun fromFavorites() = intent.getBooleanExtra(EXTRA_FAVORITES, false)
+
+    private fun open(id: Long, favorites: Boolean = false) {
         channelId = id
         Repo.load({ db ->
             val playlist = db.playlistOf(id)
             val loaded = db.channel(id)
+            if (favorites) Repo.queue = db.channelIds(Filter(favOnly = true))
             // Without a source list (for example, if Android killed the app) its category is used.
             if (loaded != null && id !in Repo.queue) {
                 Repo.queue = db.channelIds(Filter(playlist?.id, loaded.group))
@@ -991,6 +998,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     companion object {
         const val EXTRA_ID = "channel"
+        const val EXTRA_FAVORITES = "favorites"
         private const val MAX_RETRIES = 4
         private const val CONTROLS_MS = 4_000L
         private const val SEEK_STEPS = 1000

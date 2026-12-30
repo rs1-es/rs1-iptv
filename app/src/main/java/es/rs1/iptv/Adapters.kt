@@ -143,15 +143,16 @@ class ChannelAdapter(
         logos.load(channel?.logo.orEmpty(), ui.logo) { ui.initials.visibility = View.INVISIBLE }
     }
 
-    private fun initials(name: String): String =
-        name.split(' ', '-', '_', '|', ':')
-            .mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }
-            .take(2).joinToString("").uppercase()
-
     private companion object {
         const val PAGE = 50
     }
 }
+
+/** Shown in place of the logo. */
+fun initials(name: String): String =
+    name.split(' ', '-', '_', '|', ':')
+        .mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }
+        .take(2).joinToString("").uppercase()
 
 fun showFavorite(button: ImageButton, fav: Boolean, idleColor: Int = R.color.text_dim) {
     val context = button.context

@@ -105,6 +105,10 @@
     <string name="settings_quality">Default resolution</string>
     <string name="settings_quality_text">If a channel doesn’t offer it, the closest one is used.</string>
     <string name="settings_general">General</string>
+    <string name="settings_start">Start tab</string>
+    <string name="widget_name">Favorite channels</string>
+    <string name="widget_text">Your favorite channels on the home screen, one tap away.</string>
+    <string name="widget_add">Add widget</string>
     <string name="settings_language">Language</string>
     <string name="language_system">Same as device</string>
     <string name="settings_backup">Backup</string>

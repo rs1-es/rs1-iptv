@@ -19,7 +19,7 @@ object Backup {
     private const val VERSION = 1
     private const val BUFFER = 64 * 1024
 
-    class Preferences(val quality: Int, val language: String)
+    class Preferences(val quality: Int, val language: String, val startInFavorites: Boolean)
 
     /** The file is not a backup of this app, or it comes from a later version. */
     class InvalidException : IOException()
@@ -32,6 +32,7 @@ object Backup {
             json.name("settings").beginObject()
             json.name("quality").value(preferences.quality)
             json.name("language").value(preferences.language)
+            json.name("startInFavorites").value(preferences.startInFavorites)
             json.endObject()
             json.name("playlists").beginArray()
             for (playlist in db.playlists()) {
@@ -82,6 +83,7 @@ object Backup {
         var version = 0
         var quality = 0
         var language = ""
+        var startInFavorites = false // missing in backups made before this setting existed
         var complete = false
         json.fields { field ->
             when (field) {
@@ -91,6 +93,7 @@ object Backup {
                     when (it) {
                         "quality" -> quality = nextInt()
                         "language" -> language = nextString()
+                        "startInFavorites" -> startInFavorites = nextBoolean()
                         else -> skipValue()
                     }
                 }
@@ -106,6 +109,7 @@ object Backup {
         return Preferences(
             quality.takeIf { it in Settings.QUALITIES } ?: 0,
             language.takeIf { it in Settings.LANGUAGES }.orEmpty(),
+            startInFavorites,
         )
     }
 

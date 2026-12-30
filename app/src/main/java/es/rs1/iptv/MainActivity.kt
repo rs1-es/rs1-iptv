@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) tab = if (opensFavorites(intent)) R.id.tab_favorites else homeTab()
         savedInstanceState?.let {
             tab = it.getInt("tab", tab)
             playlistId = it.getLong("playlist", -1).takeIf { id -> id >= 0 }
@@ -171,12 +172,12 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
             when {
                 channels.sorting -> setSorting(false)
                 ui.searchBox.isVisible && ui.search.length() > 0 -> ui.search.text.clear()
-                tab != R.id.tab_channels -> ui.nav.selectedItemId = R.id.tab_channels
-                group != null || playlistId != null -> {
+                tab == R.id.tab_channels && (group != null || playlistId != null) -> {
                     group = null
                     playlistId = null
                     reload(toTop = true)
                 }
+                tab != homeTab() -> ui.nav.selectedItemId = homeTab()
                 else -> finish()
             }
         }
@@ -202,6 +203,17 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
             WindowInsetsCompat.CONSUMED
         }
         applyOrientation(resources.configuration)
+        FavoritesWidget.updateAll(this) // changing the language recreates this screen
+    }
+
+    /** Tab the app starts on, and the last one when going back. */
+    private fun homeTab() = if (Settings.startInFavorites) R.id.tab_favorites else R.id.tab_channels
+
+    private fun opensFavorites(intent: Intent) = intent.getBooleanExtra(EXTRA_FAVORITES, false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (opensFavorites(intent)) ui.nav.selectedItemId = R.id.tab_favorites
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -216,6 +228,7 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
     override fun onStart() {
         super.onStart()
         Repo.logos.retryFailed()
+        Repo.refreshWidget() // it may be missing logos as well
         Repo.listener = this
         onTaskState()
         reload()
@@ -663,5 +676,10 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
     private fun hideKeyboard(view: View) {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    companion object {
+        /** Open on the favorites, whatever the start tab is. */
+        const val EXTRA_FAVORITES = "favorites"
     }
 }

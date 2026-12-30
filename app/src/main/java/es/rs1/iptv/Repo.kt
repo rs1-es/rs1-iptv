@@ -91,7 +91,16 @@ object Repo {
         writer.execute {
             work(db)
             main.post(done)
+            refreshWidget()
         }
+    }
+
+    private val widget = Runnable { FavoritesWidget.refresh(context) }
+
+    /** Shows the changes in the widget. Several in a row count as one. */
+    fun refreshWidget(delay: Long = 300) {
+        main.removeCallbacks(widget)
+        main.postDelayed(widget, delay)
     }
 
     // --- Long tasks ---
@@ -108,7 +117,10 @@ object Repo {
         task = null
         message = result
         listener?.onTaskState()
-        if (changed) listener?.onDataChanged()
+        if (changed) {
+            listener?.onDataChanged()
+            refreshWidget()
+        }
     }
 
     /** Fetches the file on its own thread, so as not to block the favorites, and then saves it. */
@@ -176,7 +188,7 @@ object Repo {
 
     fun exportBackup(uri: Uri) {
         if (!begin { it.getString(R.string.backup_exporting) }) return
-        val preferences = Backup.Preferences(Settings.quality, Settings.language)
+        val preferences = Backup.Preferences(Settings.quality, Settings.language, Settings.startInFavorites)
         // On the writer thread, so that nothing changes halfway through the backup.
         writer.execute {
             val result = runCatching {
@@ -200,6 +212,7 @@ object Repo {
                 end({ it.getString(R.string.backup_invalid) }, false)
             } else {
                 Settings.quality = preferences.quality
+                Settings.startInFavorites = preferences.startInFavorites
                 val newLanguage = preferences.language != Settings.language
                 if (newLanguage) Settings.language = preferences.language
                 // Changing the language recreates the screen: wait for it before showing the message.

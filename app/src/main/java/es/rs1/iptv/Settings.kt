@@ -25,6 +25,11 @@ object Settings {
         get() = prefs.getInt("quality", 0)
         set(value) = prefs.edit { putInt("quality", value) }
 
+    /** The app opens on the favorites instead of on all the channels. */
+    var startInFavorites: Boolean
+        get() = prefs.getBoolean("start_favorites", false)
+        set(value) = prefs.edit { putBoolean("start_favorites", value) }
+
     /** Code of the chosen language, or empty to follow the device. AppCompat stores it. */
     var language: String
         get() = AppCompatDelegate.getApplicationLocales()[0]?.language.orEmpty()
