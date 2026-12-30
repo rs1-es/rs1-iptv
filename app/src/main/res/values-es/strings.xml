@@ -11,18 +11,18 @@
     <string name="favorite_add">Añadir a favoritos</string>
     <string name="favorite_remove">Quitar de favoritos</string>
     <string name="empty_start_title">Todavía no hay canales</string>
-    <string name="empty_start_text">Añade una lista M3U con su dirección web o desde un archivo.</string>
+    <string name="empty_start_text">Añade una lista M3U desde una URL o un archivo.</string>
     <string name="empty_search_title">Sin resultados</string>
     <string name="empty_search_text">Ningún canal coincide con la búsqueda.</string>
     <string name="search_all">Buscar en todos los canales</string>
     <string name="empty_fav_title">Sin favoritos</string>
     <string name="empty_fav_text">Toca el corazón de un canal para tenerlo siempre a mano aquí.</string>
     <string name="add_playlist">Añadir lista</string>
-    <string name="add_by_url">Añadir desde dirección</string>
+    <string name="add_by_url">Añadir desde URL</string>
     <string name="add_by_file">Elegir archivo M3U</string>
     <string name="field_name">Nombre (opcional)</string>
-    <string name="field_url">Dirección de la lista</string>
-    <string name="url_invalid">Escribe una dirección válida, por ejemplo http://servidor/lista.m3u</string>
+    <string name="field_url">URL de la lista</string>
+    <string name="url_invalid">Escribe una URL válida, por ejemplo http://servidor/lista.m3u</string>
     <string name="no_file_picker">Este dispositivo no tiene un selector de archivos</string>
     <string name="playlist_file">Archivo</string>
     <string name="playlist_options">Opciones de la lista</string>
@@ -38,7 +38,7 @@
     <string name="import_failed">No se pudo importar «%1$s». %2$s</string>
     <string name="default_playlist">Lista</string>
     <string name="err_not_m3u">No contiene ningún canal en formato M3U.</string>
-    <string name="err_host">No se encuentra el servidor. Revisa la dirección y la conexión.</string>
+    <string name="err_host">No se encuentra el servidor. Revisa la URL y la conexión.</string>
     <string name="err_timeout">El servidor tarda demasiado en responder.</string>
     <string name="err_http">El servidor respondió con el error %d.</string>
     <string name="err_tls">La conexión segura con el servidor ha fallado.</string>
@@ -77,8 +77,8 @@
     <string name="play_err_network">El servidor del canal no responde. Puede estar caído o necesitar otra conexión.</string>
     <string name="play_err_http">El servidor del canal respondió con el error %d.</string>
     <string name="play_err_forbidden">El servidor no permite el acceso (error %d). Es posible que el canal solo se vea desde otro país.</string>
-    <string name="play_err_gone">El canal ya no está en esa dirección (error %d).</string>
-    <string name="play_err_content">La dirección no contiene una emisión de vídeo. Puede ser un enlace a una página web.</string>
+    <string name="play_err_gone">El canal ya no está en esa URL (error %d).</string>
+    <string name="play_err_content">La URL no contiene una emisión de vídeo. Puede ser un enlace a una página web.</string>
     <string name="play_err_format">Este dispositivo no admite el formato del canal.</string>
     <string name="play_err_generic">Se ha producido un error de reproducción.</string>
     <string name="platform_title">Este canal está en %s</string>
@@ -103,7 +103,7 @@
     <string name="language_system">El del dispositivo</string>
     <string name="settings_backup">Copia de seguridad</string>
     <string name="backup_export">Exportar copia</string>
-    <string name="backup_export_text">Guarda listas, favoritos y ajustes en un archivo. Incluye las direcciones de tus listas, con usuario y contraseña si los llevan: no lo compartas.</string>
+    <string name="backup_export_text">Guarda listas, favoritos y ajustes en un archivo. Incluye las URL de tus listas, con usuario y contraseña si los llevan: no lo compartas.</string>
     <string name="backup_import">Importar copia</string>
     <string name="backup_import_text">Recupera un archivo exportado desde esta app.</string>
     <string name="backup_import_confirm">Las listas, los favoritos y los ajustes actuales se sustituirán por los de la copia.</string>
@@ -126,9 +126,9 @@
         <item quantity="many">%s canales</item>
         <item quantity="other">%s canales</item>
     </plurals>
-    <string name="channel_url">Dirección del canal</string>
+    <string name="channel_url">URL del canal</string>
     <string name="copy">Copiar</string>
-    <string name="copied">Dirección copiada</string>
+    <string name="copied">URL copiada</string>
     <string name="suggestions">Listas recomendadas</string>
     <string name="suggestion_free_tv">Canales gratuitos de todo el mundo, unos 2.000</string>
     <string name="suggestion_iptv_org">La mayor colección pública, más de 10.000 canales</string>

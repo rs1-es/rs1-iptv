@@ -11,18 +11,18 @@
     <string name="favorite_add">Ajouter aux favoris</string>
     <string name="favorite_remove">Retirer des favoris</string>
     <string name="empty_start_title">Aucune chaîne pour l’instant</string>
-    <string name="empty_start_text">Ajoutez une liste M3U depuis une adresse web ou un fichier.</string>
+    <string name="empty_start_text">Ajoutez une liste M3U depuis une URL ou un fichier.</string>
     <string name="empty_search_title">Aucun résultat</string>
     <string name="empty_search_text">Aucune chaîne ne correspond à la recherche.</string>
     <string name="search_all">Chercher dans toutes les chaînes</string>
     <string name="empty_fav_title">Aucun favori</string>
     <string name="empty_fav_text">Touchez le cœur d’une chaîne pour la retrouver ici.</string>
     <string name="add_playlist">Ajouter une liste</string>
-    <string name="add_by_url">Ajouter depuis l’adresse</string>
+    <string name="add_by_url">Ajouter depuis l’URL</string>
     <string name="add_by_file">Choisir un fichier M3U</string>
     <string name="field_name">Nom (facultatif)</string>
-    <string name="field_url">Adresse de la liste</string>
-    <string name="url_invalid">Saisissez une adresse valide, par exemple http://serveur/liste.m3u</string>
+    <string name="field_url">URL de la liste</string>
+    <string name="url_invalid">Saisissez une URL valide, par exemple http://serveur/liste.m3u</string>
     <string name="no_file_picker">Cet appareil n’a pas de sélecteur de fichiers</string>
     <string name="playlist_file">Fichier</string>
     <string name="playlist_options">Options de la liste</string>
@@ -38,7 +38,7 @@
     <string name="import_failed">Impossible d’importer « %1$s ». %2$s</string>
     <string name="default_playlist">Liste</string>
     <string name="err_not_m3u">Elle ne contient aucune chaîne au format M3U.</string>
-    <string name="err_host">Serveur introuvable. Vérifiez l’adresse et la connexion.</string>
+    <string name="err_host">Serveur introuvable. Vérifiez l’URL et la connexion.</string>
     <string name="err_timeout">Le serveur met trop de temps à répondre.</string>
     <string name="err_http">Le serveur a répondu avec l’erreur %d.</string>
     <string name="err_tls">La connexion sécurisée au serveur a échoué.</string>
@@ -77,8 +77,8 @@
     <string name="play_err_network">Le serveur de la chaîne ne répond pas. Il est peut-être en panne ou nécessite une autre connexion.</string>
     <string name="play_err_http">Le serveur de la chaîne a répondu avec l’erreur %d.</string>
     <string name="play_err_forbidden">Le serveur refuse l’accès (erreur %d). La chaîne n’est peut-être visible que depuis un autre pays.</string>
-    <string name="play_err_gone">La chaîne n’est plus à cette adresse (erreur %d).</string>
-    <string name="play_err_content">L’adresse ne contient pas de flux vidéo. C’est peut-être un lien vers une page web.</string>
+    <string name="play_err_gone">La chaîne n’est plus à cette URL (erreur %d).</string>
+    <string name="play_err_content">L’URL ne contient pas de flux vidéo. C’est peut-être un lien vers une page web.</string>
     <string name="play_err_format">Cet appareil ne prend pas en charge le format de la chaîne.</string>
     <string name="play_err_generic">Une erreur de lecture s’est produite.</string>
     <string name="platform_title">Cette chaîne est sur %s</string>
@@ -103,7 +103,7 @@
     <string name="language_system">Celle de l’appareil</string>
     <string name="settings_backup">Sauvegarde</string>
     <string name="backup_export">Exporter une sauvegarde</string>
-    <string name="backup_export_text">Enregistre les listes, les favoris et les réglages dans un fichier. Il contient les adresses de vos listes, avec identifiant et mot de passe le cas échéant : ne le partagez pas.</string>
+    <string name="backup_export_text">Enregistre les listes, les favoris et les réglages dans un fichier. Il contient les URL de vos listes, avec identifiant et mot de passe le cas échéant : ne le partagez pas.</string>
     <string name="backup_import">Importer une sauvegarde</string>
     <string name="backup_import_text">Restaure un fichier exporté depuis cette application.</string>
     <string name="backup_import_confirm">Les listes, les favoris et les réglages actuels seront remplacés par ceux de la sauvegarde.</string>
@@ -126,9 +126,9 @@
         <item quantity="many">%s chaînes</item>
         <item quantity="other">%s chaînes</item>
     </plurals>
-    <string name="channel_url">Adresse de la chaîne</string>
+    <string name="channel_url">URL de la chaîne</string>
     <string name="copy">Copier</string>
-    <string name="copied">Adresse copiée</string>
+    <string name="copied">URL copiée</string>
     <string name="suggestions">Listes recommandées</string>
     <string name="suggestion_free_tv">Chaînes gratuites du monde entier, environ 2 000</string>
     <string name="suggestion_iptv_org">La plus grande collection publique, plus de 10 000 chaînes</string>

@@ -17,18 +17,18 @@
     <string name="favorite_add">Add to favorites</string>
     <string name="favorite_remove">Remove from favorites</string>
     <string name="empty_start_title">No channels yet</string>
-    <string name="empty_start_text">Add an M3U playlist from a web address or a file.</string>
+    <string name="empty_start_text">Add an M3U playlist from a URL or a file.</string>
     <string name="empty_search_title">No results</string>
     <string name="empty_search_text">No channel matches your search.</string>
     <string name="search_all">Search all channels</string>
     <string name="empty_fav_title">No favorites</string>
     <string name="empty_fav_text">Tap the heart on a channel to keep it handy here.</string>
     <string name="add_playlist">Add playlist</string>
-    <string name="add_by_url">Add from address</string>
+    <string name="add_by_url">Add from URL</string>
     <string name="add_by_file">Choose M3U file</string>
     <string name="field_name">Name (optional)</string>
-    <string name="field_url">Playlist address</string>
-    <string name="url_invalid">Enter a valid address, for example http://server/list.m3u</string>
+    <string name="field_url">Playlist URL</string>
+    <string name="url_invalid">Enter a valid URL, for example http://server/list.m3u</string>
     <string name="no_file_picker">This device has no file picker</string>
     <string name="playlist_file">File</string>
     <string name="playlist_options">Playlist options</string>
@@ -44,7 +44,7 @@
     <string name="import_failed">Could not import “%1$s”. %2$s</string>
     <string name="default_playlist">Playlist</string>
     <string name="err_not_m3u">It contains no channels in M3U format.</string>
-    <string name="err_host">Server not found. Check the address and your connection.</string>
+    <string name="err_host">Server not found. Check the URL and your connection.</string>
     <string name="err_timeout">The server is taking too long to respond.</string>
     <string name="err_http">The server responded with error %d.</string>
     <string name="err_tls">The secure connection to the server failed.</string>
@@ -83,8 +83,8 @@
     <string name="play_err_network">The channel’s server is not responding. It may be down or need a different connection.</string>
     <string name="play_err_http">The channel’s server responded with error %d.</string>
     <string name="play_err_forbidden">The server denied access (error %d). The channel may only be available from another country.</string>
-    <string name="play_err_gone">The channel is no longer at that address (error %d).</string>
-    <string name="play_err_content">The address does not contain a video stream. It may be a link to a web page.</string>
+    <string name="play_err_gone">The channel is no longer at that URL (error %d).</string>
+    <string name="play_err_content">The URL does not contain a video stream. It may be a link to a web page.</string>
     <string name="play_err_format">This device does not support the channel’s format.</string>
     <string name="play_err_generic">A playback error occurred.</string>
     <string name="platform_title">This channel is on %s</string>
@@ -109,7 +109,7 @@
     <string name="language_system">Same as device</string>
     <string name="settings_backup">Backup</string>
     <string name="backup_export">Export backup</string>
-    <string name="backup_export_text">Saves playlists, favorites and settings to a file. It includes your playlist addresses, with username and password if they have them: don’t share it.</string>
+    <string name="backup_export_text">Saves playlists, favorites and settings to a file. It includes your playlist URLs, with username and password if they have them: don’t share it.</string>
     <string name="backup_import">Import backup</string>
     <string name="backup_import_text">Restores a file exported from this app.</string>
     <string name="backup_import_confirm">Your current playlists, favorites and settings will be replaced with those in the backup.</string>
@@ -131,9 +131,9 @@
         <item quantity="one">%s channel</item>
         <item quantity="other">%s channels</item>
     </plurals>
-    <string name="channel_url">Channel address</string>
+    <string name="channel_url">Channel URL</string>
     <string name="copy">Copy</string>
-    <string name="copied">Address copied</string>
+    <string name="copied">URL copied</string>
     <string name="suggestions">Recommended playlists</string>
     <string name="suggestion_free_tv">Free channels from around the world, about 2,000</string>
     <string name="suggestion_iptv_org">The largest public collection, over 10,000 channels</string>
