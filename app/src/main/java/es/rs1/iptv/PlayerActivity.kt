@@ -283,10 +283,17 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     override fun onResume() {
         super.onResume()
+        KeyFocus.front = this
         takeBack() // going to the list and back so quickly that this screen was not stopped
     }
 
+    override fun onPause() {
+        KeyFocus.leave(this)
+        super.onPause()
+    }
+
     override fun onStop() {
+        KeyFocus.restore(this)
         rotation.stop()
         handler.removeCallbacks(tick)
         handler.removeCallbacks(hideControls)
@@ -324,7 +331,12 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         val player = player ?: return false
         if (!goesOnInBackground() || isFinishing || isChangingConfigurations) return false
         if (channel == null || !isActive() || ui.error.isVisible) return false
-        if (!PlaybackService.start(this, if (MiniPlayer.source === mini) mini else host)) return false
+        // Opened from the widget: the list may be opened over it, and its bar has to show it.
+        val bar = MiniPlayer.source === mini || isTaskRoot
+        val listOpen = bar && MiniPlayer.onScreen // before Android stopped this screen
+        if (!listOpen && !PlaybackService.start(this, if (bar) mini else host)) return false
+        if (bar && MiniPlayer.source !== mini) MiniPlayer.show(mini)
+        if (listOpen) return true
         background = true
         player.setWakeMode(C.WAKE_MODE_NETWORK)
         player.enableVideo(false)
@@ -400,7 +412,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
 
     // --- Mini player ---
 
-    /** Goes back to the list. What is playing goes on in the bar at the bottom of it. */
+    /**
+     * Goes back to the list. What is playing goes on in the bar at the bottom of it or, if there is
+     * no list below, in the background when the setting allows it.
+     */
     private fun leave() {
         val goesOn = channel != null && isActive() && !ui.error.isVisible
         // From the widget there is no list to go back to.
@@ -411,6 +426,10 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                 withoutAnimation(this)
             )
+            return
+        }
+        if (goesOn && !Settings.tv && enterBackground()) {
+            moveTaskToBack(true)
             return
         }
         if (isTaskRoot && list) startActivity(Intent(this, MainActivity::class.java), withoutAnimation(this))

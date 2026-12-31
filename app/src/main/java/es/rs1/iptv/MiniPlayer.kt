@@ -1,10 +1,14 @@
 package es.rs1.iptv
 
+import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import androidx.media3.common.util.UnstableApi
 import es.rs1.iptv.databinding.MiniPlayerBinding
@@ -91,6 +95,8 @@ class MiniPlayer(private val ui: MiniPlayerBinding, onOpen: () -> Unit) {
         /** The bar on the screen, if any. */
         private var bar: MiniPlayer? = null
 
+        val onScreen get() = bar != null
+
         /** The player that was left and goes on. */
         var source: Source? = null
             private set
@@ -119,3 +125,25 @@ class MiniPlayer(private val ui: MiniPlayerBinding, onOpen: () -> Unit) {
 /** The list and the player replace each other at once, without the animation of Android. */
 fun withoutAnimation(context: Context): Bundle? =
     ActivityOptionsCompat.makeCustomAnimation(context, 0, 0).toBundle()
+
+/**
+ * When a screen that is at the bottom of the task stops, Android 5 gives the keys to the home screen,
+ * even if the app is still shown: neither a remote nor the back button work then. The mini player
+ * swaps the two screens, so either of them can be at the bottom.
+ */
+object KeyFocus {
+    /** The screen in use, if the app is on the screen. */
+    var front: Activity? = null
+
+    fun leave(screen: Activity) {
+        if (front === screen) front = null
+    }
+
+    /** To be called when [stopped] is stopped. It does nothing if the app was left. */
+    @Suppress("DEPRECATION") // its replacement is from Android 10
+    fun restore(stopped: Activity) {
+        if (Build.VERSION.SDK_INT >= 26 || front == null || front === stopped) return
+        stopped.getSystemService<ActivityManager>()?.appTasks
+            ?.firstOrNull { it.taskInfo?.id == stopped.taskId }?.moveToFront()
+    }
+}

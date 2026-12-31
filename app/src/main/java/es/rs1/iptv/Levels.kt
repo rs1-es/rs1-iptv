@@ -2,7 +2,6 @@ package es.rs1.iptv
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.provider.Settings.System
 import android.view.MotionEvent
@@ -24,7 +23,7 @@ class Levels(private val activity: Activity) {
 
     /** A TV is adjusted with its own remote. */
     val kinds: List<Kind> = when {
-        activity.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) -> emptyList()
+        Settings.tv -> emptyList()
         audio == null || audio.isVolumeFixed || maxVolume == 0 -> listOf(Kind.BRIGHTNESS)
         else -> Kind.entries
     }

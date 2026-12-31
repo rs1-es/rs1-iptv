@@ -221,8 +221,9 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
 
     private fun exit() {
         val playing = MiniPlayer.source ?: return finishAffinity()
+        // On a TV, a sound that goes on is hard to stop, as its notifications are hardly seen.
+        if (Settings.tv || !playing.inBackground) playing.close()
         // The player is below this screen: finishing this one would show it.
-        if (!playing.inBackground) playing.close()
         moveTaskToBack(true)
     }
 
@@ -262,7 +263,18 @@ class MainActivity : AppCompatActivity(), Repo.Listener {
         mini.start()
     }
 
+    override fun onResume() {
+        super.onResume()
+        KeyFocus.front = this
+    }
+
+    override fun onPause() {
+        KeyFocus.leave(this)
+        super.onPause()
+    }
+
     override fun onStop() {
+        KeyFocus.restore(this)
         mini.stop(recreated = isChangingConfigurations)
         if (Repo.listener === this) Repo.listener = null
         super.onStop()

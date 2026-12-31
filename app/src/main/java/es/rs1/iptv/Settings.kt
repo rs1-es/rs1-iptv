@@ -36,13 +36,16 @@ object Settings {
     lateinit var themes: List<String>
         private set
 
+    var tv = false
+        private set
+
     private lateinit var prefs: SharedPreferences
     private var uiMode: UiModeManager? = null
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         uiMode = context.getSystemService()
-        val tv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        tv = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         themes = if (Build.VERSION.SDK_INT >= 29 && !tv) listOf(THEME_SYSTEM, THEME_LIGHT, THEME_DARK)
         else listOf(THEME_DARK, THEME_LIGHT)
         applyTheme()
