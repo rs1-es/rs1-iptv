@@ -332,11 +332,13 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         if (!goesOnInBackground() || isFinishing || isChangingConfigurations) return false
         if (channel == null || !isActive() || ui.error.isVisible) return false
         // Opened from the widget: the list may be opened over it, and its bar has to show it.
-        val bar = MiniPlayer.source === mini || isTaskRoot
-        val listOpen = bar && MiniPlayer.onScreen // before Android stopped this screen
-        if (!listOpen && !PlaybackService.start(this, if (bar) mini else host)) return false
-        if (bar && MiniPlayer.source !== mini) MiniPlayer.show(mini)
-        if (listOpen) return true
+        val alone = MiniPlayer.source !== mini && isTaskRoot
+        if (alone && MiniPlayer.onScreen) { // it was, before Android stopped this screen
+            MiniPlayer.show(mini)
+            return true
+        }
+        if (!PlaybackService.start(this, if (alone || MiniPlayer.source === mini) mini else host)) return false
+        if (alone) MiniPlayer.show(mini)
         background = true
         player.setWakeMode(C.WAKE_MODE_NETWORK)
         player.enableVideo(false)
@@ -413,29 +415,20 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
     // --- Mini player ---
 
     /**
-     * Goes back to the list. What is playing goes on in the bar at the bottom of it or, if there is
-     * no list below, in the background when the setting allows it.
+     * Goes back to the list, also from a channel opened from the widget: otherwise the icon of the app
+     * would lead to this screen again and again. What is playing goes on in the bar at the bottom.
      */
     private fun leave() {
-        val goesOn = channel != null && isActive() && !ui.error.isVisible
-        // From the widget there is no list to go back to.
-        val list = !isTaskRoot || !fromFavorites()
-        if (goesOn && list) {
+        val list = Intent(this, MainActivity::class.java)
+        if (channel != null && isActive() && !ui.error.isVisible) {
             MiniPlayer.show(mini)
-            startActivity(
-                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-                withoutAnimation(this)
-            )
+            startActivity(list.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT), withoutAnimation(this))
             return
         }
-        if (goesOn && !Settings.tv && enterBackground()) {
-            moveTaskToBack(true)
-            return
-        }
-        if (isTaskRoot && list) startActivity(Intent(this, MainActivity::class.java), withoutAnimation(this))
+        if (isTaskRoot) startActivity(list, withoutAnimation(this))
         finish()
         @Suppress("DEPRECATION") // its replacement is from Android 14
-        if (list) overridePendingTransition(0, 0)
+        overridePendingTransition(0, 0)
     }
 
     /** Whether the bar had the picture, which returns to this screen. */
@@ -470,6 +463,7 @@ class PlayerActivity : AppCompatActivity(), Player.Listener {
         override fun showOn(surface: SurfaceView) = this@PlayerActivity.showOn(surface)
 
         override fun onHidden() {
+            if (background) return
             resumes = isActive()
             if (!enterBackground()) release()
         }

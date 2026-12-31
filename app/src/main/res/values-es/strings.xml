@@ -115,6 +115,7 @@
     <string name="settings_start">Pestaña inicial</string>
     <string name="widget_name">Canales favoritos</string>
     <string name="widget_text">Tus canales favoritos en la pantalla de inicio, a un toque.</string>
+    <string name="widget_loading">Cargando canales… Si tardan, abre la app.</string>
     <string name="widget_add">Añadir widget</string>
     <string name="settings_theme">Tema</string>
     <string name="theme_light">Claro</string>

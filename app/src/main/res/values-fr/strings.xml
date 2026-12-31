@@ -115,6 +115,7 @@
     <string name="settings_start">Onglet de démarrage</string>
     <string name="widget_name">Chaînes favorites</string>
     <string name="widget_text">Vos chaînes favorites sur l’écran d’accueil, à portée de main.</string>
+    <string name="widget_loading">Chargement des chaînes… Si cela tarde, ouvrez l’application.</string>
     <string name="widget_add">Ajouter un widget</string>
     <string name="settings_theme">Thème</string>
     <string name="theme_light">Clair</string>

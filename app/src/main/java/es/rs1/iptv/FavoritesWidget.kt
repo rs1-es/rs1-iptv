@@ -83,11 +83,14 @@ class FavoritesWidget : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_empty, app)
 
             // Each row completes it with its channel, so it has to be mutable.
+            // CLEAR_TOP: with the list above the player, Android would only show it, without the new channel.
+            // Android keeps the flags of an intent it already has, even after updating the app: changing
+            // them requires another request code (1 is that of the notification).
             val player = PendingIntent.getActivity(
-                context, 0,
+                context, 2,
                 Intent(context, PlayerActivity::class.java)
                     .putExtra(PlayerActivity.EXTRA_FAVORITES, true)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             )
             views.setPendingIntentTemplate(R.id.widget_list, player)
