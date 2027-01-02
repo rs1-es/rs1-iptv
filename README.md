@@ -1,5 +1,9 @@
 # RS1 IPTV
 
+[![Latest release](https://img.shields.io/github/v/release/rs1-es/rs1-iptv?label=release&color=0055D4)](https://github.com/rs1-es/rs1-iptv/releases/latest)
+[![Android 5.0 or later](https://img.shields.io/badge/Android-5.0%2B-0055D4?logo=android&logoColor=white)](#install)
+[![License: MIT](https://img.shields.io/github/license/rs1-es/rs1-iptv?color=0055D4)](LICENSE)
+
 A lightweight Android app to watch IPTV channels from M3U playlists. It works from Android 5.0
 (API 21), so it also suits old devices, and the APK takes about 2.4 MB.
 
